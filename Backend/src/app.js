@@ -59,6 +59,10 @@ app.get("/ping", (req, res) => {
   res.status(200).send("pong");
 });
 
+const features = require('./features');
+app.get('/api/features', features.read);
+app.use(features.enforce);
+
 app.use('/api/movies', movieRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);

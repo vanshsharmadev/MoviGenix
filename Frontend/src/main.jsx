@@ -4,6 +4,7 @@ import "./index.css";
 import "remixicon/fonts/remixicon.css";
 import { BrowserRouter } from "react-router-dom";
 import OfflineScreen from "./components/OfflineScreen";
+import { FeatureProvider } from "./context/FeatureContext";
 import Loader from "./components/Loader";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { AuthProvider } from "./context/AuthContext";
@@ -19,7 +20,7 @@ createRoot(document.getElementById("root")).render(
       <HelmetProvider>
         <AuthProvider>
           <Suspense fallback={<Loader />}>
-            <App />
+            <FeatureProvider><App /></FeatureProvider>
           </Suspense>
         </AuthProvider>
       </HelmetProvider>

@@ -1,3 +1,4 @@
+import { useFeatures } from "../context/FeatureContext";
 import React, { useEffect, useEffectEvent, useState, useRef, Suspense } from "react";
 import { useParams, useNavigate, Link, Navigate, useLocation } from "react-router-dom";
 import { getMediaDetails, getTVSeasonDetails } from "../services/api";
@@ -48,6 +49,9 @@ const DetailsPage = ({ type: propType }) => {
   const location = useLocation();
   const { user, isAuthenticated, loading: authLoading, toggleFavorite, toggleWatchlist, toggleNotifyMe, isNotifiedFor, addContinueWatching, getWatchlist, getContinueWatching } = useAuth();
   
+  const { enabled } = useFeatures();
+  const [showAllAudio, setShowAllAudio] = useState(false);
+  useEffect(() => setShowAllAudio(false), [rawId]);
   const [details, setDetails] = useState(null);
   const media = details?.path === location.pathname ? details.media : null;
   const handledPlayRequest = useRef(null);
@@ -186,6 +190,7 @@ const DetailsPage = ({ type: propType }) => {
   };
 
   const startPlayback = (item, forceStartFromBeginning = false) => {
+    if (!enabled("playback")) { window.alert("Video playback is temporarily unavailable."); return; }
     if (isUpcomingContent(media)) return;
     if (!user) {
       const params = new URLSearchParams(location.search);
@@ -555,7 +560,7 @@ const DetailsPage = ({ type: propType }) => {
     : (media.poster_path ? `https://image.tmdb.org/t/p/w500${media.poster_path}` : undefined);
 
   return (
-    <div className="min-h-screen bg-black text-white pb-16 font-[Inter]">
+    <div className="movie-detail-page min-h-screen bg-black text-white pb-16 font-[Inter]">
       <SEOHead
         title={seoTitle}
         description={seoDescription}
@@ -611,6 +616,7 @@ const DetailsPage = ({ type: propType }) => {
 
                     {/* Notify Me button */}
                     <button
+                      disabled={!enabled("notifications")}
                       onClick={handleNotifyMeClick}
                       className={`flex items-center gap-1.5 px-4 py-2 rounded-lg border text-xs font-semibold backdrop-blur-sm transition cursor-pointer ${
                         isNotified
@@ -627,6 +633,7 @@ const DetailsPage = ({ type: propType }) => {
 
                     {/* Watchlist button */}
                     <button
+                      disabled={!enabled("watchlist")}
                       onClick={handleWatchlistClick}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold backdrop-blur-sm transition cursor-pointer ${
                         isWatchlisted
@@ -726,6 +733,7 @@ const DetailsPage = ({ type: propType }) => {
 
                     {/* Watchlist button (released) */}
                     <button
+                      disabled={!enabled("watchlist")}
                       onClick={handleWatchlistClick}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold backdrop-blur-sm transition cursor-pointer ${
                         isWatchlisted
@@ -742,6 +750,7 @@ const DetailsPage = ({ type: propType }) => {
 
                     {/* Favorite button (released) */}
                     <button
+                      disabled={!enabled("favorites")}
                       onClick={handleFavoriteClick}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold backdrop-blur-sm transition cursor-pointer ${
                         isFavorite
@@ -762,7 +771,11 @@ const DetailsPage = ({ type: propType }) => {
         </div>
       </header>
 
-      <section className="title-summary" aria-label="Title details">
+      <nav className="title-section-nav" aria-label="Title sections">
+        <a href="#title-overview">Overview <i className="ri-arrow-down-line" aria-hidden="true" /></a>
+        {cast.length > 0 && <a href="#title-cast">Cast & crew</a>}
+      </nav>
+      <section id="title-overview" className="title-summary" aria-label="Title details">
         {posterPath && <img className="title-poster" src={`https://image.tmdb.org/t/p/w342${posterPath}`}
           alt={`${title} poster`} width="160" height="240" />}
         <div className="title-summary__body">
@@ -827,7 +840,7 @@ const DetailsPage = ({ type: propType }) => {
 
             {/* Available Audio Languages Display */}
             {media?.available_audio_languages && media.available_audio_languages.length > 1 && (
-              <div className="mt-5 w-full max-w-xl">
+              <div className="title-audio">
                 <div className="flex items-center gap-2 mb-2">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4 text-blue-400">
                     <path d="M12 3C7.03 3 3 7.03 3 12C3 16.97 7.03 21 12 21C16.97 21 21 16.97 21 12C21 7.03 16.97 3 12 3ZM12 19C8.13 19 5 15.87 5 12C5 8.13 8.13 5 12 5C15.87 5 19 8.13 19 12C19 15.87 15.87 19 12 19ZM10 8V16L15 12L10 8Z" />
@@ -836,7 +849,7 @@ const DetailsPage = ({ type: propType }) => {
                   <span className="text-zinc-600 text-[10px] font-medium">({media.available_audio_languages.length} languages)</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {media.available_audio_languages.slice(0, 12).map((lang) => {
+                  {media.available_audio_languages.slice(0, showAllAudio ? undefined : 5).map((lang) => {
                     const isOriginal = lang.iso_639_1 === media.original_language;
                     return (
                       <span
@@ -847,15 +860,15 @@ const DetailsPage = ({ type: propType }) => {
                             : "bg-white/5 border-white/10 text-zinc-300"
                         }`}
                       >
-                        ðŸŽ§ {lang.english_name || lang.name || lang.iso_639_1}
+                        {lang.english_name || lang.name || lang.iso_639_1}
                         {isOriginal && <span className="ml-1 opacity-60">(Original)</span>}
                       </span>
                     );
                   })}
-                  {media.available_audio_languages.length > 12 && (
-                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-500">
-                      +{media.available_audio_languages.length - 12} more
-                    </span>
+                  {media.available_audio_languages.length > 5 && (
+                    <button type="button" className="title-audio__toggle" aria-expanded={showAllAudio} onClick={()=>setShowAllAudio(value=>!value)}>
+                      {showAllAudio ? "Show less" : `View all ${media.available_audio_languages.length} languages`}
+                    </button>
                   )}
                 </div>
               </div>
@@ -922,17 +935,11 @@ const DetailsPage = ({ type: propType }) => {
 
             {/* Movie Collection */}
             {isMovie && media.belongs_to_collection && (
-              <div className="mt-6 w-full max-w-xl bg-zinc-900/40 p-4 rounded-xl border border-white/5 flex items-center gap-4">
-                <img
-                  src={`https://image.tmdb.org/t/p/w92${media.belongs_to_collection.poster_path}`}
-                  alt=""
-                  width={48}
-                  height={72}
-                  className="w-12 h-18 object-cover rounded shadow"
-                />
+              <div className="title-collection">
+                <span className="title-collection__icon"><i aria-hidden="true" className="ri-stack-line" /></span>
                 <div>
-                  <span className="text-[10px] text-yellow-400 uppercase font-bold tracking-wider">Part of the Collection</span>
-                  <h4 className="text-sm font-bold text-white mt-0.5">{media.belongs_to_collection.name}</h4>
+                  <span className="title-collection__label">Part of a collection</span>
+                  <h4>{media.belongs_to_collection.name}</h4>
                 </div>
               </div>
             )}
@@ -943,7 +950,7 @@ const DetailsPage = ({ type: propType }) => {
       <div className="title-sections space-y-12">
         {/* Cast & Crew Horizontal Slider */}
         {cast.length > 0 && (
-          <div>
+          <div id="title-cast">
             <h2 className="text-2xl font-bold mb-4 border-l-4 border-yellow-400 pl-3">
               Cast & Actors
             </h2>
@@ -1250,119 +1257,24 @@ const DetailsPage = ({ type: propType }) => {
         )}
       </div>
 
-      {/* Dynamic SEO Internal Linking System */}
-      <div className="max-w-6xl mx-auto px-6 md:px-12 mt-12 pt-8 border-t border-gray-800 space-y-10">
-        
-        {/* Movies Like This (Text-based links for search crawlers) */}
-        {media.similar?.results && media.similar.results.length > 0 && (
-          <div className="space-y-3">
-            <h3 className="text-xl font-bold text-white flex items-center gap-2">
-              <span className="w-1 h-5 bg-yellow-400 rounded-full"></span>
-              {type === "movie" ? "Movies Like This" : "Shows Like This"}
-            </h3>
-            <div className="flex flex-wrap gap-2 text-sm text-gray-400">
-              {media.similar.results.slice(0, 10).map((item, idx) => {
-                const itemTitle = item.title || item.name;
-                const slug = generateSlug(itemTitle, item.id);
-                return (
-                  <React.Fragment key={item.id}>
-                    <Link to={`/${type}/${slug}`} className="hover:text-yellow-400 transition font-medium">
-                      {itemTitle}
-                    </Link>
-                    {idx < Math.min(media.similar.results.length, 10) - 1 && <span>•</span>}
-                  </React.Fragment>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* More From Same Genre */}
-        {genres.length > 0 && (
-          <div className="space-y-4">
-            <h3 className="text-xl font-bold text-white flex items-center gap-2">
-              <span className="w-1 h-5 bg-yellow-400 rounded-full"></span>
-              More From Same Genre
-            </h3>
-            <div className="flex flex-wrap gap-3">
-              {genres.map((g) => {
-                const pathType = type === "movie" ? "movies" : (type === "web-series" ? "web-series" : type);
-                return (
-                  <Link
-                    key={g.id}
-                    to={`/${pathType}/popular?genre=${g.id}`}
-                    className="bg-[#111] hover:bg-[#222] border border-gray-800 hover:border-yellow-400 text-gray-300 hover:text-yellow-400 text-xs sm:text-sm px-4 py-2 rounded-xl transition duration-200"
-                  >
-                    Best {g.name} {type === "movie" ? "Movies" : "Shows"}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* More From Same Director */}
-        {director && (
-          <div className="space-y-4">
-            <h3 className="text-xl font-bold text-white flex items-center gap-2">
-              <span className="w-1 h-5 bg-yellow-400 rounded-full"></span>
-              More From Same Director
-            </h3>
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-              <Link
-                to={`/person/${generateSlug(director.name, director.id)}`}
-                className="inline-flex items-center gap-3 bg-[#111] hover:bg-[#222] border border-gray-800 hover:border-yellow-400 text-gray-300 hover:text-yellow-400 px-5 py-3 rounded-xl transition duration-200 w-fit"
-              >
-                {director.profile_path && (
-                  <img
-                    src={`https://image.tmdb.org/t/p/w185${director.profile_path}`}
-                    alt={director.name}
-                    className="w-10 h-10 rounded-full object-cover border border-white/10"
-                    loading="lazy"
-                  />
-                )}
-                <div className="text-left">
-                  <p className="text-[10px] text-gray-500 font-semibold uppercase tracking-wider">Director</p>
-                  <p className="font-bold text-sm">{director.name}</p>
-                </div>
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5 text-yellow-400 ml-2">
-                  <path d="M16.1716 10.9999L10.8076 5.63589L12.2218 4.22168L20 11.9999L12.2218 19.778L10.8076 18.3638L16.1716 12.9999H4V10.9999H16.1716Z"></path>
-                </svg>
-              </Link>
-            </div>
-          </div>
-        )}
-
-        {/* Entertainment Categories & Global Internal Navigation */}
-        <div className="space-y-4 pt-4">
-          <h3 className="text-xl font-bold text-white flex items-center gap-2">
-            <span className="w-1 h-5 bg-yellow-400 rounded-full"></span>
-            Explore Entertainment
-          </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-            <Link to="/movies/trending" className="block bg-[#111] hover:bg-[#222] border border-gray-800 hover:border-yellow-400 p-4 rounded-xl text-center transition duration-200">
-              <p className="text-sm font-bold text-white">Trending Movies</p>
-              <p className="text-xs text-gray-500 mt-1">What's hot today</p>
-            </Link>
-            <Link to="/movies/new-releases" className="block bg-[#111] hover:bg-[#222] border border-gray-800 hover:border-yellow-400 p-4 rounded-xl text-center transition duration-200">
-              <p className="text-sm font-bold text-white">Latest Releases</p>
-              <p className="text-xs text-gray-500 mt-1">Newly added movies</p>
-            </Link>
-            <Link to="/movies/top-rated" className="block bg-[#111] hover:bg-[#222] border border-gray-800 hover:border-yellow-400 p-4 rounded-xl text-center transition duration-200">
-              <p className="text-sm font-bold text-white">Top Rated Movies</p>
-              <p className="text-xs text-gray-500 mt-1">All-time masterpieces</p>
-            </Link>
-            <Link to="/explore" className="block bg-[#111] hover:bg-[#222] border border-gray-800 hover:border-yellow-400 p-4 rounded-xl text-center transition duration-200">
-              <p className="text-sm font-bold text-white">Interactive Catalog</p>
-              <p className="text-xs text-gray-500 mt-1">3D catalog search</p>
-            </Link>
-          </div>
-        </div>
-      </div>
-
+      {(genres.length > 0 || director) && <section className="title-discover" aria-label="Explore related content">
+        {genres.length > 0 && <div className="title-discover__genres">
+          <h2>Explore these genres</h2>
+          <p>Find more stories that match your taste.</p>
+          <div>{genres.map(g => {
+            const pathType = type === "movie" ? "movies" : type;
+            return <Link key={g.id} to={`/${pathType}/popular?genre=${g.id}`}>{g.name}<i aria-hidden="true" className="ri-arrow-right-up-line" /></Link>;
+          })}</div>
+        </div>}
+        {director && <Link className="title-discover__director" to={`/person/${generateSlug(director.name, director.id)}`}>
+          {director.profile_path ? <img src={`https://image.tmdb.org/t/p/w185${director.profile_path}`} alt="" width="48" height="48" loading="lazy" /> : <span className="title-discover__avatar"><i className="ri-user-line" aria-hidden="true" /></span>}
+          <span><small>BEHIND THE CAMERA</small><strong>{director.name}</strong><span>View profile & filmography</span></span>
+          <i className="ri-arrow-right-up-line" aria-hidden="true" />
+        </Link>}
+      </section>}
 
       {/* Premium Media Player Modal Overlay */}
-      {playingVideo && (
+      {enabled("playback") && playingVideo && (
         <Suspense fallback={
           <div className="fixed inset-0 bg-black/90 z-50 flex flex-col items-center justify-center gap-3">
             <Loader />

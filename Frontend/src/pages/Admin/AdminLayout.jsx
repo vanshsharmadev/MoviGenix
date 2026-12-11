@@ -16,8 +16,21 @@ const AdminLayout = () => {
     { name: "Content Performance", path: "/admin/content", icon: "ri-film-line" },
     { name: "Player & Search", path: "/admin/watch", icon: "ri-play-circle-line" },
     { name: "Ads Management", path: "/admin/ads", icon: "ri-advertisement-line" },
+    { name: "Features", path: "/admin/features", icon: "ri-toggle-line" },
     { name: "Settings & Tools", path: "/admin/settings", icon: "ri-settings-4-line" },
   ];
+
+  const currentPage = menuItems.find(item => item.path === location.pathname) || menuItems[0];
+  const descriptions = {
+    "/admin": "A clear view of your audience, activity and platform performance.",
+    "/admin/users": "Find members, review accounts and manage access.",
+    "/admin/analytics": "Understand how your audience grows over time.",
+    "/admin/content": "Explore what your audience watches and manage content ratings.",
+    "/admin/watch": "Monitor viewing activity and search trends.",
+    "/admin/ads": "Manage campaigns and review advertising performance.",
+    "/admin/features": "Choose which features are available across your website.",
+    "/admin/settings": "Manage platform settings and administrative tools.",
+  };
 
   // CSV Export helper
   const exportToCSV = (data, filename = "export.csv") => {
@@ -57,20 +70,13 @@ const AdminLayout = () => {
       <aside className="w-64 border-r border-white/5 bg-zinc-950/95 p-6 flex flex-col justify-between hidden md:flex backdrop-blur-xl fixed top-0 left-0 h-screen z-30">
         <div>
           {/* Logo */}
-          <div className="flex items-center gap-3 mb-8">
-            <img
-              src="/assets/movigenix-m-logo.png"
-              alt="MoviGenix"
-              className="h-10 cursor-pointer select-none"
-              onClick={() => navigate("/")}
-            />
-            <span className="text-xs bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded-full font-semibold border border-blue-500/30">
-              Admin
-            </span>
-          </div>
+          <Link to="/admin" className="admin-brand">
+            <img src="/assets/movigenix-m-logo.png" alt="" width="34" height="34" />
+            <span><strong>MoviGenix</strong><small>Administration</small></span>
+          </Link>
 
           {/* Navigation Links */}
-          <nav className="space-y-1">
+          <nav aria-label="Admin navigation" className="space-y-1">
             {menuItems.map((item) => (
               <NavLink
                 key={item.path}
@@ -80,11 +86,12 @@ const AdminLayout = () => {
                   `sidebar-link ${isActive ? "active text-white bg-blue-600/10" : ""}`
                 }
               >
-                <i className={`${item.icon} text-lg`}></i>
+                <i aria-hidden="true" className={`${item.icon} text-lg`}></i>
                 <span>{item.name}</span>
               </NavLink>
             ))}
           </nav>
+          <div className="admin-sidebar-note"><i aria-hidden="true" className="ri-shield-check-line" /><span>Workspace access<br /><strong>Administrator only</strong></span></div>
         </div>
 
         {/* Footer actions inside Sidebar */}
@@ -118,9 +125,7 @@ const AdminLayout = () => {
         {/* Top Header navbar */}
         <header className="h-20 border-b border-white/5 bg-black/80 px-6 md:px-10 flex items-center justify-between backdrop-blur-xl sticky top-0 z-20">
           <div className="flex items-center gap-4">
-            <h1 className="text-xl md:text-2xl font-bold text-white tracking-wide">
-              {menuItems.find((item) => item.path === location.pathname)?.name || "Dashboard"}
-            </h1>
+            <div className="admin-breadcrumb"><span>Workspace</span><i aria-hidden="true" className="ri-arrow-right-s-line" /><strong>{currentPage.name}</strong></div>
           </div>
 
           {/* Filters & Export Options */}
@@ -143,13 +148,20 @@ const AdminLayout = () => {
           </div>
         </header>
 
-        <nav aria-label="Admin pages" className="admin-mobile-nav md:hidden">
-          {menuItems.map(item => <NavLink key={item.path} to={item.path} end={item.path === "/admin"}>
-            <i aria-hidden="true" className={item.icon} /> {item.name}
-          </NavLink>)}
-        </nav>
+        <div className="admin-mobile-picker md:hidden">
+          <label htmlFor="admin-page">Navigate to</label>
+          <select id="admin-page" value={currentPage.path} onChange={event=>navigate(event.target.value)}>
+            {menuItems.map(item=><option key={item.path} value={item.path}>{item.name}</option>)}
+          </select>
+        </div>
         {/* Content Box */}
-        <div className="flex-1 p-6 md:p-10">
+        <div className="admin-content flex-1 p-6 md:p-10">
+          <div className="admin-page-heading"><div><p>CONTROL CENTER</p><h1>{currentPage.name}</h1><span>{descriptions[currentPage.path]}</span></div><span className="admin-role-badge"><i aria-hidden="true" className="ri-shield-user-line" />{user?.role === "superadmin" ? "Super admin" : "Admin"}</span></div>
+          {location.pathname === "/admin" && <nav aria-label="Quick actions" className="admin-quick-actions">
+            <Link to="/admin/users"><i aria-hidden="true" className="ri-group-line" /><span>Manage users</span><i aria-hidden="true" className="ri-arrow-right-up-line" /></Link>
+            <Link to="/admin/features"><i aria-hidden="true" className="ri-toggle-line" /><span>Feature controls</span><i aria-hidden="true" className="ri-arrow-right-up-line" /></Link>
+            <Link to="/admin/ads"><i aria-hidden="true" className="ri-advertisement-line" /><span>Manage campaigns</span><i aria-hidden="true" className="ri-arrow-right-up-line" /></Link>
+          </nav>}
           <Outlet context={{ timeFilter, setTimeFilter, exportToCSV, exportToJSON }} />
         </div>
       </main>

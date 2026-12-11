@@ -1,3 +1,4 @@
+import { useFeatures } from "./context/FeatureContext";
 import React, { Suspense, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import Lenis from "lenis";
@@ -38,6 +39,7 @@ const getActivityFromPath = (pathname) => {
 
 const App = () => {
   const location = useLocation();
+  const { enabled } = useFeatures();
   const { isAuthenticated, user } = useAuth();
   const isAuthPage = /^\/(login|signup)\/*$/i.test(location.pathname);
   const isAdminRoute = location.pathname.startsWith("/admin");
@@ -72,7 +74,7 @@ const App = () => {
       )}
       {!isAdminRoute && !isAuthPage && <Nav />}
       <main id="main-content" className="min-h-screen bg-black">
-        <Approute />
+        {((location.pathname === "/search" && !enabled("search")) || (location.pathname === "/forgot-password" && !enabled("passwordReset"))) ? <div className="min-h-screen grid place-content-center text-center text-white gap-4 px-6"><h1 className="text-2xl font-semibold">Temporarily unavailable</h1><p className="text-gray-400">This feature is currently paused. Please try again later.</p><Link to="/" className="text-blue-400">Back to home</Link></div> : <Approute />}
       </main>
       <ProfileCompletionModal />
     </Suspense>

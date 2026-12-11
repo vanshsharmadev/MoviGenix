@@ -30,6 +30,7 @@ const AdminAnalytics = React.lazy(() => import('../pages/Admin/AdminAnalytics'))
 const AdminContent = React.lazy(() => import('../pages/Admin/AdminContent'));
 const AdminWatch = React.lazy(() => import('../pages/Admin/AdminWatch'));
 const AdminSettings = React.lazy(() => import('../pages/Admin/AdminSettings'));
+const AdminFeatures = React.lazy(() => import("../pages/Admin/AdminFeatures"));
 const AdminAds = React.lazy(() => import('../pages/Admin/AdminAds'));
 
 const Approute = () => {
@@ -73,6 +74,7 @@ const Approute = () => {
           <Route path='analytics' element={<AdminAnalytics />} />
           <Route path='content' element={<AdminContent />} />
           <Route path='watch' element={<AdminWatch />} />
+          <Route path='features' element={<AdminFeatures />} />
           <Route path='settings' element={<AdminSettings />} />
           <Route path='ads' element={<AdminAds />} />
         </Route>

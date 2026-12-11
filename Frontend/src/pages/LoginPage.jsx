@@ -1,5 +1,6 @@
 
 import React, { useEffect, useState, useRef } from "react";
+import { useFeatures } from "../context/FeatureContext";
 import OtpInput from "../components/OtpInput";
 import "./LoginPage.css";
 import { Link } from "react-router-dom";
@@ -40,6 +41,7 @@ const field =
 const LoginPage = () => {
   const { verifyPhone, googleLogin } = useAuth();
 
+  const { enabled } = useFeatures();
   const [legacy, setLegacy] = useState(false);
   const [ticket, setTicket] = useState("");
 
@@ -242,9 +244,9 @@ const LoginPage = () => {
       <div className="absolute bottom-1/4 right-1/4 w-72 h-72 rounded-full bg-pink-600/10 blur-[100px] pointer-events-none" />
 
       {/* Glassmorphism Auth Card */}
-      <div className={`relative z-10 w-full max-w-md mx-4 p-8 sm:p-10 rounded-2xl bg-zinc-950/60 border border-white/10 backdrop-blur-xl shadow-2xl transition-all duration-300 ${challengeId ? "otp-card" : ""}`}>
-        <div className={challengeId ? "otp-brand" : "mb-6 flex justify-center"}>
-          {challengeId && <div className="otp-brand-dots" aria-hidden="true">
+      <div className={`relative z-10 w-full max-w-md mx-4 p-8 sm:p-10 rounded-2xl bg-zinc-950/60 border border-white/10 backdrop-blur-xl shadow-2xl transition-all duration-300 ${!enabled("phoneLogin") ? "login-card-refined" : challengeId ? "otp-card" : ""}`}>
+        <div className={challengeId && enabled("phoneLogin") ? "otp-brand" : "mb-6 flex justify-center"}>
+          {challengeId && enabled("phoneLogin") && <div className="otp-brand-dots" aria-hidden="true">
             {Array.from({ length: 72 }, (_, index) => {
               const angle = (index % 24) * 15;
               const radius = 36 + Math.floor(index / 24) * 8;
@@ -260,7 +262,9 @@ const LoginPage = () => {
         </div>
         {/* Heading */}
         <h1 className="mb-3 text-2xl font-bold text-white">
-          {legacy
+          {!enabled("phoneLogin")
+            ? "Welcome to MoviGenix"
+            : legacy
             ? "Link your existing account"
             : ticket
             ? "Verify your phone number"
@@ -269,7 +273,9 @@ const LoginPage = () => {
 
         {/* Description */}
         <p className="mb-5 text-sm text-zinc-400">
-          {legacy
+          {!enabled("phoneLogin")
+            ? (enabled("googleLogin") ? "Sign in securely with your Google account." : "Sign-in is temporarily unavailable. Please check back soon.")
+            : legacy
             ? "Sign in once with your old password to keep your watchlist and history."
             : challengeId
             ? `Enter the six-digit code sent to ${parsedPhone?.formatInternational()}. If the code has expired, request a new one.`
@@ -279,7 +285,7 @@ const LoginPage = () => {
         </p>
 
         {/* Authentication Form */}
-        <form
+        {enabled("phoneLogin") ? <form
           onSubmit={submit}
           className="space-y-4 text-sm text-white"
         >
@@ -409,10 +415,10 @@ const LoginPage = () => {
               ? `Retry in ${waiting}s`
               : "Send SMS code"}
           </button>
-        </form>
+        </form> : null}
 
         {/* Resend OTP & Change Number */}
-        {challengeId && (
+        {challengeId && enabled("phoneLogin") && (
           <div className="otp-actions mt-4 flex justify-between text-sm text-white">
             <button
               disabled={busy || waiting > 0}
@@ -436,12 +442,12 @@ const LoginPage = () => {
           </div>
         )}
 
-        {!ticket && !challengeId && (
+        {((!ticket && !challengeId) || !enabled("phoneLogin")) && (
           <>
             {/* Legacy Account Login */}
             <button
               disabled={busy}
-              className="my-5 block w-full text-sm text-zinc-300 underline"
+              className={`my-5 block w-full text-sm text-zinc-300 underline ${!enabled("phoneLogin") ? "hidden" : ""}`}
               onClick={() => {
                 setLegacy(!legacy);
                 setError("");
@@ -454,10 +460,10 @@ const LoginPage = () => {
 
             {/* Updated Google Sign-In Button */}
             <div className="mt-4 flex w-full items-center justify-center">
-              <GoogleLogin
+              {enabled("googleLogin") && <GoogleLogin
                 theme="outline"
                 size="large"
-                shape="pill"
+                shape="rectangular"
                 text="signin_with"
                 logo_alignment="left"
                 width="359"
@@ -471,13 +477,23 @@ const LoginPage = () => {
                     "Google Sign-In failed. Try again."
                   )
                 }
-              />
+              />}
             </div>
           </>
         )}
 
+        {!enabled("phoneLogin") && <>
+          {error && <p role="alert" className="mt-4 text-sm text-red-400">{error}</p>}
+          <div className="login-method-status" role="status">
+            <span className="login-method-icon"><i aria-hidden="true" className="ri-smartphone-line" /></span>
+            <div><span className="login-method-title">Phone sign-in</span><span className="login-method-description">Currently unavailable</span></div>
+            <span className="login-status-dot" aria-hidden="true" />
+          </div>
+          <p className="login-security-note"><i aria-hidden="true" className="ri-lock-2-line" /> Secure sign-in. Your watchlist, all in one place.</p>
+        </>}
+
         {/* Restart Account Linking */}
-        {ticket && (
+        {ticket && enabled("phoneLogin") && (
           <button
             disabled={busy}
             className="mt-4 text-sm text-zinc-400 underline"

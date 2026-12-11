@@ -26,3 +26,22 @@
 @keyframes otp-orbit { to { transform: rotate(360deg); } }
 @media (max-width: 420px) { .otp-brand { width: 144px; height: 144px; margin-bottom: 24px; } .otp-card { border-radius: 24px; } }
 @media (prefers-reduced-motion: reduce) { .otp-brand-dots { animation: none; } .otp-digit { transition: none; } }
+
+.login-card-refined {
+  padding: 36px 28px 28px;
+  max-width: 408px;
+  border-radius: 24px;
+  background: linear-gradient(155deg, rgba(21, 21, 27, .97), rgba(10, 10, 14, .97));
+  box-shadow: 0 24px 80px #0008, inset 0 1px 0 #ffffff08;
+}
+.login-card-refined > div:first-child { margin-bottom: 24px; }
+.login-card-refined .otp-brand-logo { width: 48px; height: 48px; }
+.login-card-refined h1 { text-align: center; font-size: 25px; font-weight: 600; letter-spacing: -.035em; margin-bottom: 10px; }
+.login-card-refined > p:first-of-type { text-align: center; font-size: 13px; line-height: 1.7; margin-bottom: 28px; }
+.login-method-status { display: flex; align-items: center; gap: 12px; margin-top: 24px; padding: 18px 0; border-top: 1px solid #ffffff0d; border-bottom: 1px solid #ffffff0d; }
+.login-method-icon { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid #ffffff0a; border-radius: 10px; color: #8b8d9b; font-size: 18px; background: #ffffff03; }
+.login-method-title { display: block; font-size: 13px; font-weight: 500; color: #c2c3cd; }
+.login-method-description { display: block; margin-top: 3px; font-size: 11px; color: #787b8b; }
+.login-status-dot { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: #777b8a; }
+.login-security-note { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 20px 0 0; color: #737684; font-size: 10px; line-height: 1.6; text-align: center; }
+@media (max-width: 380px) { .login-card-refined { padding: 28px 20px 24px; } .login-card-refined h1 { font-size: 23px; } }

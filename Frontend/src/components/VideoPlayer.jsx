@@ -1,3 +1,4 @@
+import "./VideoPlayer.css";
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { getVidukiProgress } from "../utils/vidukiProgress";
 import {
@@ -1113,38 +1114,21 @@ const VideoPlayer = ({
       }}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      className={`fixed inset-0 bg-black z-[9999] select-none font-[Inter] overflow-hidden w-screen h-screen flex items-center justify-center ${
+      className={`movigenix-player fixed inset-0 bg-black z-[9999] select-none font-[Inter] overflow-hidden w-screen h-screen flex items-center justify-center ${
         showControls ? "cursor-auto" : "cursor-none"
       }`}
     >
-      {/* 1. Sleek Background-Poster Loading Screen (Fades out when ready) */}
       {loading && (
-        <div className="absolute inset-0 z-50 bg-black flex flex-col items-center justify-center overflow-hidden transition-all duration-500">
-          <div 
-            className="absolute inset-0 opacity-30 filter blur-2xl scale-110 bg-cover bg-center pointer-events-none"
-            style={{ backgroundImage: posterPath ? `url(https://image.tmdb.org/t/p/w780${posterPath})` : "none" }}
-          ></div>
-          <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-black/90 pointer-events-none"></div>
-
-          <div className="relative z-10 flex flex-col items-center gap-6 text-center px-6">
-            {posterPath && (
-              <img 
-                src={`https://image.tmdb.org/t/p/w300${posterPath}`} 
-                alt={title} 
-                className="w-36 md:w-44 rounded-xl shadow-2xl border border-white/10 object-cover aspect-[2/3] animate-pulse"
-              />
-            )}
-            <div>
-              <span className="text-[10px] text-yellow-400 font-extrabold uppercase tracking-widest animate-pulse">
-                Preparing Stream
-              </span>
-              <h2 className="text-xl md:text-2xl font-black text-white mt-1 max-w-lg leading-tight tracking-wide drop-shadow-md">
-                {title}
-              </h2>
-            </div>
-            <div className="relative w-12 h-12 flex items-center justify-center">
-              <div className="absolute inset-0 rounded-full border-4 border-white/5 border-t-yellow-400 animate-spin"></div>
-            </div>
+        <div className="player-preparation" role="status" aria-live="polite">
+          {posterPath && <div className="player-preparation__backdrop" style={{backgroundImage: `url(https://image.tmdb.org/t/p/w780${posterPath})`}} />}
+          <button type="button" className="player-preparation__back" onClick={onClose}><i className="ri-arrow-left-line" aria-hidden="true" /> Back to details</button>
+          <div className="player-preparation__card">
+            <img src="/assets/movigenix-m-logo.png" alt="MoviGenix" width="40" height="40" />
+            <span className="player-preparation__eyebrow">GETTING READY</span>
+            <h2>{title}</h2>
+            <p>Connecting to your player. This may take a moment.</p>
+            <div className="player-preparation__activity" aria-hidden="true"><span /></div>
+            <span className="player-preparation__caption">Preparing playback</span>
           </div>
         </div>
       )}
@@ -1209,12 +1193,13 @@ const VideoPlayer = ({
 
       {/* Custom Header Overlay (Top controls) */}
       <div 
-        className={`absolute top-0 left-0 w-full p-6 bg-gradient-to-b from-black/90 to-transparent flex justify-between items-center z-40 transition-all duration-300 ${
+        className={`player-toolbar absolute top-0 left-0 w-full p-6 bg-gradient-to-b from-black/90 to-transparent flex justify-between items-center z-40 transition-all duration-300 ${
           showControls ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-2 pointer-events-none"
         }`}
       >
-        <div className="flex items-center gap-3">
+        <div className="player-toolbar__identity flex items-center gap-3">
           <button
+            aria-label="Back to details"
             onClick={onClose}
             className="bg-black/60 hover:bg-zinc-800 border border-white/10 text-white rounded-full p-2.5 backdrop-blur-md transition cursor-pointer flex items-center justify-center"
             title="Go Back"
@@ -1225,7 +1210,7 @@ const VideoPlayer = ({
           </button>
           <div>
             <span className="text-[10px] text-yellow-400 font-extrabold uppercase tracking-widest">
-              Now Streaming
+              {loading ? "Preparing playback" : "Movie player"}
             </span>
             <h3 className="text-sm md:text-base font-bold text-white leading-tight">
               {title}
@@ -1234,7 +1219,7 @@ const VideoPlayer = ({
         </div>
 
         {/* Top-Right Controls Group */}
-        <div className="flex items-center gap-3">
+        <div className="player-toolbar__controls flex items-center gap-3">
           {/* Custom Episodes Selector Dropdown Menu */}
           {type !== "movie" && episodes && episodes.length > 0 && (
             <div ref={episodesMenuRef} className="relative">

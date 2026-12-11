@@ -21,6 +21,10 @@ const {
   addContentRating,
 } = require("../controllers/admin.controller");
 
+const features = require("../features");
+router.get("/features", protect, adminProtect, features.read);
+router.patch("/features/:key", protect, adminProtect, features.update);
+
 router.post("/promote", protect, superAdminProtect, promoteUserToAdmin);
 
 // Dashboard routes (strictly restricted to administrators)
