@@ -140,7 +140,6 @@ export const AuthProvider = ({ children }) => {
 
   const googleLogin = async (credential) => {
     try {
-      setLoading(true);
       setError(null);
       const data = await googleLoginUser(credential);
       if (data.token) localStorage.setItem("authToken", data.token);
@@ -150,8 +149,6 @@ export const AuthProvider = ({ children }) => {
       const errMsg = err.response?.data?.error || "Google sign in failed.";
       setError(errMsg);
       throw new Error(errMsg);
-    } finally {
-      setLoading(false);
     }
   };
 

@@ -1,5 +1,7 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
+import OtpInput from "../components/OtpInput";
+import "./LoginPage.css";
 import { Link } from "react-router-dom";
 import { GoogleLogin } from "@react-oauth/google";
 import { useAuth } from "../context/AuthContext";
@@ -54,6 +56,8 @@ const LoginPage = () => {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const submitting = useRef(false);
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(Date.now);
   const [posters, setPosters] = useState([]);
@@ -129,13 +133,17 @@ const LoginPage = () => {
     setChallengeId(data.challengeId);
     setCode("");
     setNow(Date.now());
-    setResendAt(Date.now() + 60000);
+    setResendAt(data.retryAt || Date.now() + 60000);
+    setNotice("Verification code sent. Check your messages.");
   }
 
   // Handle asynchronous authentication actions
   async function run(action) {
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError("");
+    setNotice("");
 
     try {
       await action();
@@ -158,7 +166,7 @@ const LoginPage = () => {
         );
 
         setError(
-          `Hourly SMS request limit reached. You can request another code at ${time}.`
+          err.response?.data?.error || `Please retry after ${time}.`
         );
 
         return;
@@ -170,6 +178,7 @@ const LoginPage = () => {
           "Please try again."
       );
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -233,7 +242,22 @@ const LoginPage = () => {
       <div className="absolute bottom-1/4 right-1/4 w-72 h-72 rounded-full bg-pink-600/10 blur-[100px] pointer-events-none" />
 
       {/* Glassmorphism Auth Card */}
-      <div className="relative z-10 w-full max-w-md mx-4 p-8 sm:p-10 rounded-2xl bg-zinc-950/60 border border-white/10 backdrop-blur-xl shadow-2xl transition-all duration-300">
+      <div className={`relative z-10 w-full max-w-md mx-4 p-8 sm:p-10 rounded-2xl bg-zinc-950/60 border border-white/10 backdrop-blur-xl shadow-2xl transition-all duration-300 ${challengeId ? "otp-card" : ""}`}>
+        <div className={challengeId ? "otp-brand" : "mb-6 flex justify-center"}>
+          {challengeId && <div className="otp-brand-dots" aria-hidden="true">
+            {Array.from({ length: 72 }, (_, index) => {
+              const angle = (index % 24) * 15;
+              const radius = 36 + Math.floor(index / 24) * 8;
+              return <span key={index} style={{
+                left: `${50 + radius * Math.cos(angle * Math.PI / 180)}%`,
+                top: `${50 + radius * Math.sin(angle * Math.PI / 180)}%`,
+                backgroundColor: `hsl(${205 + angle * 0.65} 85% 68%)`,
+                opacity: 0.5 + Math.floor(index / 24) * 0.2,
+              }} />;
+            })}
+          </div>}
+          <img src="/assets/movigenix-m-logo.png" alt="MoviGenix" className="otp-brand-logo" width="60" height="60" />
+        </div>
         {/* Heading */}
         <h1 className="mb-3 text-2xl font-bold text-white">
           {legacy
@@ -248,7 +272,7 @@ const LoginPage = () => {
           {legacy
             ? "Sign in once with your old password to keep your watchlist and history."
             : challengeId
-            ? `Enter the six-digit code sent to ${parsedPhone?.formatInternational()}. It expires in five minutes.`
+            ? `Enter the six-digit code sent to ${parsedPhone?.formatInternational()}. If the code has expired, request a new one.`
             : ticket
             ? "Link a mobile number for future sign-ins."
             : "Sign in or create an account with an SMS code."}
@@ -295,21 +319,7 @@ const LoginPage = () => {
               </Link>
             </>
           ) : challengeId ? (
-            /* OTP Input */
-            <label className="block">
-              SMS code
-
-              <input
-                className={field}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                required
-              />
-            </label>
+            <OtpInput key={challengeId} value={code} onChange={setCode} disabled={busy} />
           ) : (
             /* Mobile Number Input */
             <div>
@@ -373,6 +383,7 @@ const LoginPage = () => {
             </div>
           )}
 
+          {notice && <p role="status" className="text-emerald-400">{notice}</p>}
           {/* Error Message */}
           {error && (
             <p role="alert" className="text-red-400">
@@ -383,7 +394,7 @@ const LoginPage = () => {
           {/* Submit Button */}
           <button
             disabled={
-              busy ||
+              busy || (!legacy && !!challengeId && code.length !== 6) ||
               (!legacy && !challengeId && waiting > 0)
             }
             className="gradient-btn w-full rounded-xl py-3 font-semibold disabled:opacity-50"
@@ -402,7 +413,7 @@ const LoginPage = () => {
 
         {/* Resend OTP & Change Number */}
         {challengeId && (
-          <div className="mt-4 flex justify-between text-sm text-white">
+          <div className="otp-actions mt-4 flex justify-between text-sm text-white">
             <button
               disabled={busy || waiting > 0}
               onClick={() => run(sendCode)}

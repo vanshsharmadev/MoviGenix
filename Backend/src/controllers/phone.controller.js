@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 const jwt = require("jsonwebtoken");
-const axios = require("axios");
+const { parsePhoneNumberFromString } = require("libphonenumber-js/max");
+const { verifyService, verificationError } = require("../utils/twilioVerify");
 const User = require("../models/User.model");
 const Challenge = require("../models/PhoneChallenge.model");
 const { clearUserCache } = require("../middlewares/auth.middleware");
@@ -16,6 +17,10 @@ function identity(req) {
   if (typeof phone !== "string" || !/^\+[1-9]\d{7,14}$/.test(phone)) {
     throw new Error("Enter a phone number with its country code.");
   }
+  const parsed = parsePhoneNumberFromString(phone);
+  if (!parsed?.isValid() || parsed.number !== phone) {
+    throw new Error("Enter a valid phone number in international format.");
+  }
   let claims;
   if (ticket !== undefined) {
     try {
@@ -27,6 +32,36 @@ function identity(req) {
   return { phone, claims, owner: claims?.sub || "" };
 }
 
+async function rateLimit(req, phone, action, limits) {
+  const now = Date.now();
+  const window = Math.floor(now / (60 * minute));
+  for (const [scope, key, limit] of [["ip", req.ip, limits[0]], ["phone", phone, limits[1]]]) {
+    const _id = `limit:${action}:${scope}:${mac(String(key))}:${window}`;
+    let count;
+    try {
+      count = await Challenge.findOneAndUpdate({ _id }, {
+        $inc: { remaining: 1 },
+        $setOnInsert: { expiresAt: new Date((window + 2) * 60 * minute) },
+      }, { upsert: true, returnDocument: "after" });
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      count = await Challenge.findOneAndUpdate({ _id }, { $inc: { remaining: 1 } }, { returnDocument: "after" });
+    }
+    if (!count || count.remaining > limit) {
+      const error = new Error("Too many attempts. Please try again later.");
+      error.status = 429;
+      error.retryAt = (window + 1) * 60 * minute;
+      throw error;
+    }
+  }
+}
+
+function replyError(res, error) {
+  const result = verificationError(error);
+  if (result.retryAt) res.set("Retry-After", String(Math.max(1, Math.ceil((result.retryAt - Date.now()) / 1000))));
+  return res.status(result.status).json({ error: result.message, retryAt: result.retryAt });
+}
+
 async function requestCode(req, res) {
   let identityData;
   try { identityData = identity(req); }
@@ -34,37 +69,32 @@ async function requestCode(req, res) {
   const { phone, owner } = identityData;
   const now = Date.now();
   const challengeId = crypto.randomUUID();
-  const code = String(crypto.randomInt(100000, 1000000));
-  if (!process.env.BREVO_API_KEY) return res.status(503).json({ error: "SMS delivery is not configured." });
+  let claimed = false;
   try {
-    // Atomic hourly send budget per client and per destination, shared across instances.
-    for (const [key, limit] of [[req.ip, 20], [phone, 5]]) {
-      const _id = 'limit:' + mac(String(key)) + ':' + Math.floor(now / (60 * minute));
-      const count = await Challenge.findOneAndUpdate({ _id }, {
-        $inc: { remaining: 1 }, $setOnInsert: { expiresAt: new Date(now + 60 * minute) },
-      }, { upsert: true, returnDocument: "after" });
-      if (count.remaining > limit) {
-        const retryAt = (Math.floor(now / (60 * minute)) + 1) * 60 * minute;
-        return res.status(429).json({ error: "Hourly SMS request limit reached.", retryAt });
-      }
-    }
-    await Challenge.findOneAndUpdate({ _id: phone, resendAfter: { $lte: new Date(now) } }, {
-      $set: { challengeId, owner, digest: mac(challengeId + code), remaining: 5,
-        expiresAt: new Date(now + 5 * minute), resendAfter: new Date(now + minute) },
+    const service = verifyService();
+    await rateLimit(req, phone, "send", [20, 5]);
+    // Keep the phone's cooldown document after consumption, including during TTL cleanup.
+    await Challenge.findOneAndUpdate({
+      _id: phone, resendAfter: { $lte: new Date(now) }, checking: { $ne: true }, state: { $ne: "sending" },
+    }, {
+      $set: { challengeId, owner, provider: "twilio", state: "sending", checking: false,
+        remaining: 5, resendAfter: new Date(now + minute), expiresAt: new Date(now + 10 * minute) },
+      $unset: { digest: 1, verificationSid: 1 },
     }, { upsert: true });
-    const templateId = process.env.BREVO_SMS_TEMPLATE_ID;
-    await axios.post("https://api.brevo.com/v3/transactionalSMS/send", {
-      sender: process.env.BREVO_SMS_SENDER || "MoviGenix", recipient: phone.slice(1),
-      type: "transactional",
-      unicodeEnabled: false,
-      ...(templateId ? { templateId: Number(templateId), params: { code } }
-        : { content: `Your MoviGenix verification code is ${code}. This code is valid for 5 minutes. Do not share it with anyone.` }),
-    }, { headers: { "api-key": process.env.BREVO_API_KEY }, timeout: 10000 });
-    return res.json({ challengeId });
-  } catch (err) {
-    if (err.code === 11000) return res.status(429).json({ error: "Wait one minute before requesting another code." });
-    await Challenge.deleteOne({ _id: phone, challengeId }).catch(() => {});
-    return res.status(503).json({ error: "Unable to send the SMS code. Try again later." });
+    claimed = true;
+    const verification = await service.verifications.create({ to: phone, channel: "sms" });
+    if (verification.status !== "pending") throw new Error("Verification was not started.");
+    await Challenge.updateOne({ _id: phone, challengeId, state: "sending" }, {
+      $set: { verificationSid: verification.sid, state: "pending" },
+    });
+    return res.json({ challengeId, retryAt: now + minute });
+  } catch (error) {
+    // Retain cooldown after timeouts because the provider may already have sent the SMS.
+    if (claimed) await Challenge.updateOne({ _id: phone, challengeId, state: "sending" }, { $set: { state: "failed" } }).catch(() => {});
+    if (error.code === 11000) {
+      return res.status(429).json({ error: "Wait before requesting another code.", retryAt: Date.now() + minute });
+    }
+    return replyError(res, error);
   }
 }
 
@@ -77,19 +107,35 @@ const verifyCode = (finishLogin) => async (req, res) => {
   const invalid = () => res.status(400).json({ error: "Invalid or expired code. Check your SMS or request a new code." });
   if (typeof challengeId !== "string" || challengeId.length !== 36 || typeof code !== "string" || !/^\d{6}$/.test(code)) return invalid();
   try {
-    const query = { _id: phone, owner, challengeId, remaining: { $gt: 0 }, expiresAt: { $gt: new Date() } };
-    const digest = mac(challengeId + code);
-    // Only one matching request can consume this code.
-    if (!await Challenge.findOneAndDelete({ ...query, digest })) {
-      await Challenge.updateOne({ ...query, digest: { $ne: digest } }, { $inc: { remaining: -1 } });
+    const service = verifyService();
+    await rateLimit(req, phone, "check", [60, 20]);
+    const query = { _id: phone, owner, challengeId, provider: "twilio", state: "pending",
+      checking: { $ne: true }, remaining: { $gt: 0 }, expiresAt: { $gt: new Date() } };
+    const challenge = await Challenge.findOneAndUpdate(query, {
+      $set: { checking: true }, $inc: { remaining: -1 },
+    }, { returnDocument: "after" });
+    if (!challenge?.verificationSid) return invalid();
+    let checked;
+    try {
+      checked = await service.verificationChecks.create({ verificationSid: challenge.verificationSid, code });
+    } catch (error) {
+      await Challenge.updateOne({ _id: phone, challengeId }, { $set: { checking: false } });
+      throw error;
+    }
+    if (checked.status !== "approved" || checked.to !== phone || checked.sid !== challenge.verificationSid) {
+      await Challenge.updateOne({ _id: phone, challengeId }, { $set: { checking: false } });
       return invalid();
     }
+    // Only the request holding this challenge can consume its approved result.
+    const consumed = await Challenge.updateOne({ _id: phone, challengeId, checking: true, state: "pending" },
+      { $set: { state: "consumed", checking: false, remaining: 0 } });
+    if (consumed.modifiedCount !== 1) return invalid();
     let user;
     if (claims) {
       const legacy = await User.findById(owner);
       if (!legacy?.password || mac(legacy.password) !== claims.credential) return invalid();
       user = await User.findOneAndUpdate({ _id: owner, phone: null, password: legacy.password, suspended: { $ne: true } },
-        { $set: { phone }, $unset: { password: 1, resetTokenHash: 1, resetExpiresAt: 1 } }, { returnDocument: "after" });
+        { $set: { phone } }, { returnDocument: "after" });
       if (!user) return res.status(409).json({ error: "This account cannot be linked. Try signing in again." });
       clearUserCache(owner);
     } else {
@@ -100,7 +146,7 @@ const verifyCode = (finishLogin) => async (req, res) => {
     return await finishLogin(user, res);
   } catch (err) {
     if (err.code === 11000) return res.status(409).json({ error: "This number is already linked to an account." });
-    return res.status(503).json({ error: "Phone sign-in is temporarily unavailable." });
+    return replyError(res, err);
   }
 };
 

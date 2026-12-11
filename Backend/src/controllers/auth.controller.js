@@ -445,7 +445,7 @@ const filterUserMediaLists = async (user) => {
 };
 
 // Initialize Google OAuth client with the client ID from environment variables
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID?.trim();
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
 const generateToken = (userId) => {
@@ -569,6 +569,10 @@ const googleLogin = async (req, res) => {
     return res
       .status(400)
       .json({ error: "Google credential token is missing." });
+  }
+
+  if (!GOOGLE_CLIENT_ID) {
+    return res.status(503).json({ error: "Google sign-in is not configured on the server.", code: "GOOGLE_CONFIG_MISSING" });
   }
 
   // Throttle request if they failed too many times from this IP
