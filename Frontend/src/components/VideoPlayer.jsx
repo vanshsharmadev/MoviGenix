@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
+import { getVidukiProgress } from "../utils/vidukiProgress";
 import {
   getSecurePlayerUrl,
   getAvailableLanguages,
@@ -167,6 +168,8 @@ const VideoPlayer = ({
 }) => {
   const { user, updateProfile } = useAuth();
 
+  const [server, setServer] = useState("viduki");
+  const playerRequest = useRef(0);
   const [playerUrl, setPlayerUrl] = useState("");
   const [canLoadPlayer, setCanLoadPlayer] = useState(false);
   const [adsList, setAdsList] = useState([]);
@@ -216,17 +219,11 @@ const VideoPlayer = ({
   const [isPortraitMobile, setIsPortraitMobile] = useState(false);
   const [showEpisodesMenu, setShowEpisodesMenu] = useState(false);
   const [countdownSeconds, setCountdownSeconds] = useState(null);
-  const [selectedServer, setSelectedServer] = useState(() => {
-    return localStorage.getItem("movigenix_server") || "main";
-  });
-  const [showServerMenu, setShowServerMenu] = useState(false);
-
   // OTT Custom Language Selector Onboarding States & Refs
   const [switchingLanguage, setSwitchingLanguage] = useState(false);
   const [switchingMessage, setSwitchingMessage] = useState("");
   const [toastMessage, setToastMessage] = useState("");
   const [languageSelected, setLanguageSelected] = useState(false);
-  const [failedPlayers, setFailedPlayers] = useState([]);
 
   // Independent onboarding language selector visibility states
   const [showLanguageSelector, setShowLanguageSelector] = useState(true);
@@ -247,7 +244,6 @@ const VideoPlayer = ({
   const currentProgressRef = useRef(initialProgress);
   const controlsTimeoutRef = useRef(null);
   const touchStartY = useRef(null);
-  const serverMenuRef = useRef(null);
   const episodesMenuRef = useRef(null);
   const lastProgressSentTimeRef = useRef(0);
   const syncSettingsTimeoutRef = useRef(null);
@@ -290,9 +286,6 @@ const VideoPlayer = ({
   // Close menus on outside click
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (serverMenuRef.current && !serverMenuRef.current.contains(event.target)) {
-        setShowServerMenu(false);
-      }
       if (episodesMenuRef.current && !episodesMenuRef.current.contains(event.target)) {
         setShowEpisodesMenu(false);
       }
@@ -310,28 +303,20 @@ const VideoPlayer = ({
     console.log(`[Playback Verified] Playback verified for active player: ${activePlayerRef.current}`);
   };
 
-  const startPlaybackCheck = (playerName, audioLang, progress, serverName) => {
-    // Disabled auto-switching on playback issues as requested by the user
-    return;
-  };
-
   // Build and fetch secure player URL
-  const fetchPlayerUrl = useCallback(async (audioLang, progress, serverName = selectedServer, excludeList = failedPlayers) => {
+  const fetchPlayerUrl = useCallback(async (audioLang, progress) => {
+    const request = ++playerRequest.current;
     try {
       setLoading(true);
       setError(null);
       
       const params = {
+        server,
         color: "ffc600", // Match custom gold theme
         progress: Math.floor(progress),
         autoplay: "1", // Auto play next/initial
-        server: serverName,
       };
 
-      if (excludeList && excludeList.length > 0) {
-        params.exclude = excludeList.join(",");
-      }
-      
       if (type !== "movie") {
         params.season = season;
         params.episode = episode;
@@ -344,6 +329,7 @@ const VideoPlayer = ({
       }
       
       const response = await getSecurePlayerUrl(type, id, params);
+      if (request !== playerRequest.current) return;
       if (response && response.error) {
         setError(response.error);
         setLoading(false);
@@ -353,17 +339,18 @@ const VideoPlayer = ({
       
       if (response && (response.embedUrl || response.playerUrl)) {
         const nextUrl = response.embedUrl || response.playerUrl;
+        if (iframeRef.current?.src === nextUrl) setLoading(false);
         setPlayerUrl(nextUrl);
         activePlayerRef.current = response.player;
         if (response.language) {
           setSelectedAudio(response.language);
         }
         
-        startPlaybackCheck(response.player, response.language || audioLang, progress, serverName);
       } else {
         setError("Failed to fetch streaming player source.");
       }
     } catch (err) {
+      if (request !== playerRequest.current) return;
       console.error("Error fetching secure player URL:", err);
       if (err.response && err.response.status === 403) {
         setError("restricted");
@@ -371,7 +358,7 @@ const VideoPlayer = ({
         setError("Failed to initialize player. Please try again.");
       }
     }
-  }, [type, id, season, episode, selectedServer, failedPlayers]);
+  }, [type, id, season, episode, server]);
 
   const isLanguageSupported = (code) => {
     if (availableLanguages && availableLanguages.length > 0) {
@@ -399,6 +386,7 @@ const VideoPlayer = ({
     setShowLanguageSelector(false);
     setLanguageSelected(true);
     
+    const request = ++playerRequest.current;
     try {
       setSwitchingLanguage(true);
       setSwitchingMessage("Switching Language...");
@@ -409,6 +397,7 @@ const VideoPlayer = ({
       const currentProgress = currentProgressRef.current || 0;
       
       const params = {
+        server,
         progress: Math.floor(currentProgress),
         autoplay: "1",
         audio: langCode
@@ -424,6 +413,7 @@ const VideoPlayer = ({
       clearTimeout(t1);
       clearTimeout(t2);
 
+      if (request !== playerRequest.current) return;
       if (response && response.error) {
         showToast("Language unavailable: No player supports this language.");
         setLanguageSelected(false);
@@ -432,7 +422,9 @@ const VideoPlayer = ({
       }
       
       if (response && (response.embedUrl || response.playerUrl)) {
-        setPlayerUrl(response.embedUrl || response.playerUrl);
+        const nextUrl = response.embedUrl || response.playerUrl;
+        if (iframeRef.current?.src === nextUrl) setSwitchingLanguage(false);
+        setPlayerUrl(nextUrl);
         setSelectedAudio(response.language || langCode);
       } else {
         showToast("Language switching failed.");
@@ -440,6 +432,7 @@ const VideoPlayer = ({
         setSwitchingLanguage(false);
       }
     } catch (err) {
+      if (request !== playerRequest.current) return;
       console.error("Error switching language:", err);
       showToast("Failed to switch audio stream.");
       setLanguageSelected(false);
@@ -476,9 +469,10 @@ const VideoPlayer = ({
     setLoading(true);
     setPlayerUrl("");
     setLanguageSelected(false);
-    setFailedPlayers([]);
-    fetchPlayerUrl(selectedAudio, initialProgress, selectedServer, []);
-  }, [type, id, season, episode]);
+    setSwitchingLanguage(false);
+    fetchPlayerUrl(selectedAudio, initialProgress);
+    return () => { playerRequest.current++; };
+  }, [type, id, season, episode, server]);
 
   // keydown Escape event listener to close player
   useEffect(() => {
@@ -701,13 +695,18 @@ const VideoPlayer = ({
     touchStartY.current = null;
   };
 
-  // Listen to postMessage from Vidking iframe player
+  // Listen to postMessage from embedded player
   useEffect(() => {
+    if (!playerUrl) return;
+    const origin = new URL(playerUrl).origin;
     const handlePlayerMessage = (event) => {
-      if (!event.data) return;
+      if (!event.data || event.origin !== origin || event.source !== iframeRef.current?.contentWindow) return;
 
       try {
-        const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+        const message = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+        const data = server === "viduki" && message?.type === "MEDIA_DATA"
+          ? getVidukiProgress(message.data, id, episode == null ? "movie" : "tv", season, episode)
+          : message;
         if (!data || !data.event) return;
 
         // Clear playback verification fallback since player is active
@@ -794,7 +793,7 @@ const VideoPlayer = ({
     return () => {
       window.removeEventListener("message", handlePlayerMessage);
     };
-  }, [onProgressUpdate, nextEpisodeAvailable, onNextEpisode, id, type, title, posterPath, duration]);
+  }, [onProgressUpdate, nextEpisodeAvailable, onNextEpisode, id, type, title, posterPath, duration, playerUrl, server, season, episode]);
 
   // Custom 5-second countdown timer for next episode
   useEffect(() => {
@@ -809,6 +808,20 @@ const VideoPlayer = ({
     }, 1000);
     return () => clearTimeout(t);
   }, [countdownSeconds, onNextEpisode]);
+
+  useEffect(() => {
+    if (!playerUrl) return;
+    const url = new URL(playerUrl);
+    const handleFailure = (event) => {
+      if (event.origin !== url.origin || event.source !== iframeRef.current?.contentWindow) return;
+      if (event.data?.type !== "viduki:all-servers-failed" || !url.pathname.startsWith("/1/")) return;
+      const fallback = new URL(url);
+      fallback.pathname = fallback.pathname.replace(/^\/1\//, "/2/");
+      setPlayerUrl(fallback.href);
+    };
+    window.addEventListener("message", handleFailure);
+    return () => window.removeEventListener("message", handleFailure);
+  }, [playerUrl]);
 
   const handleIframeLoad = () => {
     setLoading(false);
@@ -831,17 +844,10 @@ const VideoPlayer = ({
       onAudioChange(newAudioLang);
     }
     trackPlayerEvent(id, type, title, "audio_change", { fromAudio: selectedAudio, toAudio: newAudioLang });
-    fetchPlayerUrl(newAudioLang, currentProgressRef.current, selectedServer);
-  }, [selectedAudio, fetchPlayerUrl, onAudioChange, selectedServer, id, type, title]);
+    fetchPlayerUrl(newAudioLang, currentProgressRef.current);
+  }, [selectedAudio, fetchPlayerUrl, onAudioChange, id, type, title]);
 
-  const handleServerChange = useCallback((newServer) => {
-    if (newServer === selectedServer) return;
-    setSelectedServer(newServer);
-    localStorage.setItem("movigenix_server", newServer);
-    setShowServerMenu(false);
-    trackPlayerEvent(id, type, title, "quality_change", { fromServer: selectedServer, toServer: newServer });
-    fetchPlayerUrl(selectedAudio, currentProgressRef.current, newServer);
-  }, [selectedServer, selectedAudio, fetchPlayerUrl, id, type, title]);
+
 
   const toggleFullscreen = () => {
     if (!playerContainerRef.current) return;
@@ -1187,7 +1193,6 @@ const VideoPlayer = ({
             ref={iframeRef}
             src={playerUrl}
             onLoad={handleIframeLoad}
-            allowFullScreen
             scrolling="no"
             allow="autoplay; fullscreen"
             className="absolute inset-0 w-full h-full border-0 z-10 bg-black pointer-events-auto"
@@ -1196,15 +1201,11 @@ const VideoPlayer = ({
         </div>
       )}
 
-      {/* Interaction Overlay (captures mouse movements & click to reveal controls when they are hidden) */}
       {!showControls && (
-        <div 
-          className="absolute inset-0 z-30 bg-transparent cursor-none"
-          onMouseMove={resetControlsTimeout}
-          onClick={resetControlsTimeout}
-        />
+        <button type="button" aria-label="Show player controls"
+          className="absolute top-2 right-2 z-40 rounded-full bg-black/60 px-3 py-1 text-xs text-white"
+          onClick={resetControlsTimeout}>Controls</button>
       )}
-
 
       {/* Custom Header Overlay (Top controls) */}
       <div 
@@ -1274,47 +1275,11 @@ const VideoPlayer = ({
             </div>
           )}
 
-          {/* Server Selector Dropdown */}
-          <div ref={serverMenuRef} className="relative">
-            <button 
-              onClick={() => setShowServerMenu(!showServerMenu)}
-              className="flex items-center gap-1.5 bg-black/60 hover:bg-black/80 border border-white/10 hover:border-white/25 text-white rounded-full px-3 py-2 backdrop-blur-xl transition-all duration-200 cursor-pointer text-xs font-semibold"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5 text-yellow-400">
-                <path d="M12 2C6.486 2 2 6.486 2 12s4.486 10 10 10 10-4.486 10-10S17.514 2 12 2zm0 18c-4.411 0-8-3.589-8-8s3.589-8 8-8 8 3.589 8 8-3.589 8-8 8z"/>
-                <path d="M12 6c-3.309 0-6 2.691-6 6s2.691 6 6 6 6-2.691 6-6-2.691-6-6-6zm0 10c-2.206 0-4-1.794-4-4s1.794-4 4-4 4 1.794 4 4-1.794 4-4 4z"/>
-              </svg>
-              <span>Server: {{ main: "Main", scape: "Scape", core: "Core", fast: "Fast", super: "Super" }[selectedServer] || "Main"}</span>
-            </button>
-            {showServerMenu && (
-              <div className="absolute top-full right-0 mt-3 w-48 rounded-xl bg-zinc-950/95 border border-white/10 backdrop-blur-2xl shadow-2xl py-1 z-[50]">
-                <div className="sticky top-0 bg-zinc-950 px-4 py-2 font-black text-[10px] uppercase tracking-widest border-b border-white/5 text-zinc-400">
-                  Choose Server
-                </div>
-                {[
-                  { id: "main", name: "Main Server" },
-                  { id: "scape", name: "Server 2 (Scape)" },
-                  { id: "core", name: "Server 3 (Core)" },
-                  { id: "fast", name: "Server 4 (Fast)" },
-                  { id: "super", name: "Server 5 (Super)" },
-                ].map((srv) => {
-                  const isCurrent = srv.id === selectedServer;
-                  return (
-                    <button
-                      key={srv.id}
-                      onClick={() => handleServerChange(srv.id)}
-                      className={`w-full text-left px-4 py-2.5 flex items-center justify-between hover:bg-white/5 transition text-xs ${
-                        isCurrent ? "text-yellow-400 font-bold bg-yellow-400/10" : "text-zinc-300 font-semibold"
-                      }`}
-                    >
-                      <span>{srv.name}</span>
-                      {isCurrent && <span className="w-1.5 h-1.5 rounded-full bg-yellow-400"></span>}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <select aria-label="Playback provider" value={server} onChange={event => setServer(event.target.value)}
+            className="rounded-full border border-white/15 bg-black/80 px-3 py-2 text-xs font-semibold text-white">
+            <option value="viduki">Server 1</option>
+            <option value="vidsrc">Server 2</option>
+          </select>
 
           {/* Audio Selector Dropdown */}
           {availableLanguages && availableLanguages.length > 0 && (

@@ -11,6 +11,7 @@ const AdminWatch = () => {
   const fetchWatchAnalytics = async () => {
     try {
       setLoading(true);
+      setError(null);
       const res = await getPlayerWatchApi();
       if (res.success) {
         setData(res);
@@ -28,7 +29,7 @@ const AdminWatch = () => {
 
   if (loading) return <Loader />;
   if (error) {
-    return <div className="text-center py-20 text-pink-500 font-semibold">{error}</div>;
+    return <div className="glass-panel text-center py-20"><p role="alert" className="text-pink-400">{error}</p><button className="glow-btn rounded-lg px-5 py-3 mt-5" onClick={fetchWatchAnalytics}>Try again</button></div>;
   }
 
   const player = data?.player || {};

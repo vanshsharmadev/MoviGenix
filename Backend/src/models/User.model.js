@@ -183,10 +183,9 @@ const UserSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    phone: { type: String, unique: true, sparse: true },
     email: {
       type: String,
-      required: true,
-      unique: true,
       lowercase: true,
       trim: true,
     },
@@ -194,6 +193,8 @@ const UserSchema = new mongoose.Schema(
       type: String,
       // Optional for Google OAuth users, required for local credentials
     },
+    resetTokenHash: { type: String, select: false, index: true },
+    resetExpiresAt: { type: Date, select: false },
     googleId: {
       type: String,
       unique: true,
@@ -335,5 +336,7 @@ const UserSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+UserSchema.index({ email: 1 }, { name: "unique_present_email", unique: true, partialFilterExpression: { email: { $type: "string" } } });
 
 module.exports = mongoose.model("User", UserSchema);

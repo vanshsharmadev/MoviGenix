@@ -2,7 +2,9 @@ const express = require("express");
 const router = express.Router();
 const { protect } = require("../middlewares/auth.middleware");
 const {
-  signup,
+  adminLogin,
+  requestCode,
+  verifyPhone,
   login,
   googleLogin,
   logout,
@@ -13,15 +15,19 @@ const {
   addContinueWatching,
   removeContinueWatching,
   forgotPassword,
+  resetPassword,
   toggleNotifyMe,
   getNotifyMeList,
 } = require("../controllers/auth.controller");
 
 // Public auth routes
-router.post("/signup", signup);
+router.post("/admin/login", adminLogin);
+router.post("/phone/request", requestCode);
+router.post("/phone/verify", verifyPhone);
 router.post("/login", login);
 router.post("/google", googleLogin);
 router.post("/forgot-password", forgotPassword);
+router.post("/reset-password", resetPassword);
 router.post("/logout", logout);
 
 // Protected user routes

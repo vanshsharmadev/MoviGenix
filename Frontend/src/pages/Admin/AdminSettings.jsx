@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { getLiveActivityApi, toggleTrafficSimulatorApi, resetAnalyticsDataApi, promoteUserToAdminApi } from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
 import Loader from "../../components/Loader";
 import "./Admin.scss";
 
 const AdminSettings = () => {
+  const { user } = useAuth();
   const [simulationActive, setSimulationActive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [simLoading, setSimLoading] = useState(false);
@@ -111,45 +113,47 @@ const AdminSettings = () => {
       </div>
 
       {/* Role Promotion Card */}
-      <div className="glass-panel p-6 space-y-6">
-        <div>
-          <h3 className="text-lg font-bold text-white flex items-center gap-2">
-            <i className="ri-shield-user-line text-pink-500"></i>
-            Promote User to Administrator
-          </h3>
-          <p className="text-sm text-gray-400 mt-1">
-            Grant administrative access keys (access to /admin dashboard) to any registered email.
-          </p>
+      {user?.role === "superadmin" && (
+        <div className="glass-panel p-6 space-y-6">
+          <div>
+            <h3 className="text-lg font-bold text-white flex items-center gap-2">
+              <i className="ri-shield-user-line text-pink-500"></i>
+              Promote User to Administrator
+            </h3>
+            <p className="text-sm text-gray-400 mt-1">
+              Grant administrative access keys (access to /admin dashboard) to any registered email.
+            </p>
+          </div>
+
+          <form onSubmit={handlePromoteAdmin} className="flex gap-3 max-w-lg">
+            <input
+              type="email"
+              placeholder="enter.user.email@example.com"
+              value={promoteEmail}
+              onChange={(e) => setPromoteEmail(e.target.value)}
+              className="flex-1 bg-slate-900 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-gray-200 outline-none focus:border-blue-500/50"
+              required
+            />
+            <button
+              type="submit"
+              className="glow-btn px-6 py-2.5 rounded-xl text-sm font-bold text-white shadow"
+            >
+              Promote to Admin
+            </button>
+          </form>
+
+          {promoteMessage && (
+            <p className="text-sm text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 p-3 rounded-xl flex items-center gap-2">
+              <i className="ri-checkbox-circle-line"></i> {promoteMessage}
+            </p>
+          )}
+          {promoteError && (
+            <p className="text-sm text-pink-500 bg-pink-500/10 border border-pink-500/20 p-3 rounded-xl flex items-center gap-2">
+              <i className="ri-close-circle-line"></i> {promoteError}
+            </p>
+          )}
         </div>
-
-        <form onSubmit={handlePromoteAdmin} className="flex gap-3 max-w-lg">
-          <input
-            type="email"
-            placeholder="enter.user.email@example.com"
-            value={promoteEmail}
-            onChange={(e) => setPromoteEmail(e.target.value)}
-            className="flex-1 bg-slate-900 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-gray-200 outline-none focus:border-blue-500/50"
-            required
-          />
-          <button
-            type="submit"
-            className="glow-btn px-6 py-2.5 rounded-xl text-sm font-bold text-white shadow"
-          >
-            Promote to Admin
-          </button>
-        </form>
-
-        {promoteMessage && (
-          <p className="text-sm text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 p-3 rounded-xl flex items-center gap-2">
-            <i className="ri-checkbox-circle-line"></i> {promoteMessage}
-          </p>
-        )}
-        {promoteError && (
-          <p className="text-sm text-pink-500 bg-pink-500/10 border border-pink-500/20 p-3 rounded-xl flex items-center gap-2">
-            <i className="ri-close-circle-line"></i> {promoteError}
-          </p>
-        )}
-      </div>
+      )}
 
       {/* Wipe Analytics Card */}
       <div className="glass-panel p-6 space-y-6 border-pink-500/10">

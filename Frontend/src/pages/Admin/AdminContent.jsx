@@ -31,6 +31,7 @@ const AdminContent = () => {
   const fetchContentInsights = async () => {
     try {
       setLoading(true);
+      setError(null);
       const res = await getContentInsightsApi();
       if (res.success) {
         setData(res);
@@ -107,7 +108,7 @@ const AdminContent = () => {
 
   if (loading && activeTab !== "ratings") return <Loader />;
   if (error && activeTab !== "ratings") {
-    return <div className="text-center py-20 text-pink-500 font-semibold">{error}</div>;
+    return <div className="glass-panel text-center py-20"><p role="alert" className="text-pink-400">{error}</p><button className="glow-btn rounded-lg px-5 py-3 mt-5" onClick={fetchContentInsights}>Try again</button></div>;
   }
 
   const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w92";

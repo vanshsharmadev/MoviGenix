@@ -380,10 +380,10 @@ export const getMediaDetails = async (type, id) => {
 };
 
 export const getSecurePlayerUrl = async (type, tmdbId, params = {}) => {
-  const actualType = (type === "anime" || type === "web-series" || type === "webSeries") ? "tv" : type;
-  const path = actualType === "movie"
+  const movie = type === "movie" || (type === "cartoon" && params.episode == null);
+  const path = movie
     ? `/embed/movie/${tmdbId}`
-    : `/embed/tv/${tmdbId}/${params.season || 1}/${params.episode || 1}`;
+    : `/embed/tv/${tmdbId}/${params.season ?? 1}/${params.episode ?? 1}`;
   
   const response = await apiClient.get(path, { params });
   return response.data;
@@ -411,11 +411,6 @@ export const getTVSeasonDetails = async (id, seasonNumber) => {
  * AUTHENTICATION & USER METHODS
  * ==========================================
  */
-
-export const signupUser = async (data) => {
-  const response = await authClient.post("/signup", data);
-  return response.data;
-};
 
 export const loginUser = async (data) => {
   const response = await authClient.post("/login", data);

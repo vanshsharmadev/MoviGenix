@@ -14,6 +14,7 @@ const AdminAnalytics = () => {
   const fetchAnalytics = async () => {
     try {
       setLoading(true);
+      setError(null);
       const res = await getAnalyticsGrowthApi({ filter: timeFilter });
       if (res.success) {
         setData(res);
@@ -31,7 +32,7 @@ const AdminAnalytics = () => {
 
   if (loading) return <Loader />;
   if (error) {
-    return <div className="text-center py-20 text-pink-500 font-semibold">{error}</div>;
+    return <div className="glass-panel text-center py-20"><p role="alert" className="text-pink-400">{error}</p><button className="glow-btn rounded-lg px-5 py-3 mt-5" onClick={fetchAnalytics}>Try again</button></div>;
   }
 
   const growth = data?.growth || [];
@@ -52,7 +53,7 @@ const AdminAnalytics = () => {
     const range = maxVal - minVal;
 
     const coords = points.map((p, idx) => {
-      const x = paddingX + (idx / (points.length - 1)) * (chartWidth - paddingX * 2);
+      const x = paddingX + (idx / Math.max(1, points.length - 1)) * (chartWidth - paddingX * 2);
       const y = chartHeight - paddingY - ((p.count - minVal) / range) * (chartHeight - paddingY * 2);
       return { x, y, count: p.count, label: p.label };
     });
@@ -69,7 +70,7 @@ const AdminAnalytics = () => {
   const googleChart = getLineCoordinates(googleTrends);
   const emailChart = getLineCoordinates(emailTrends);
 
-  const maxValSignups = Math.max(...growth.map((p) => p.count)) || 10;
+  const maxValSignups = Math.max(10, ...growth.map((p) => p.count));
 
   return (
     <div className="space-y-8">

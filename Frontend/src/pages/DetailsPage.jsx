@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useRef, Suspense } from "react";
-import { useParams, useNavigate, Link, useLocation } from "react-router-dom";
+import React, { useEffect, useEffectEvent, useState, useRef, Suspense } from "react";
+import { useParams, useNavigate, Link, Navigate, useLocation } from "react-router-dom";
 import { getMediaDetails, getTVSeasonDetails } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { isUpcomingContent, formatReleaseDate, getCountdownDays, getCountdownLabel } from "../utils/releaseUtils";
@@ -17,6 +17,7 @@ import {
 } from "../seo";
 const VideoPlayer = React.lazy(() => import("../components/VideoPlayer"));
 
+import "./DetailsPage.css";
 import Loader from "../components/Loader";
 import MediaSlider from "../components/MediaSlider";
 import ProgressiveImage from "../components/ProgressiveImage";
@@ -47,7 +48,9 @@ const DetailsPage = ({ type: propType }) => {
   const location = useLocation();
   const { user, isAuthenticated, loading: authLoading, toggleFavorite, toggleWatchlist, toggleNotifyMe, isNotifiedFor, addContinueWatching, getWatchlist, getContinueWatching } = useAuth();
   
-  const [media, setMedia] = useState(null);
+  const [details, setDetails] = useState(null);
+  const media = details?.path === location.pathname ? details.media : null;
+  const handledPlayRequest = useRef(null);
   const id = media ? String(media.id) : rawId;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -72,6 +75,7 @@ const DetailsPage = ({ type: propType }) => {
 
   useEffect(() => {
     if (authLoading) return;
+    let cancelled = false;
     const fetchDetails = async () => {
       try {
         setLoading(true);
@@ -80,58 +84,24 @@ const DetailsPage = ({ type: propType }) => {
         setSeasonEpisodes({});
         setLoadTrailer(false);
         const data = await getMediaDetails(apiType, rawId);
-        setMedia(data);
+        if (!cancelled) setDetails({ path: location.pathname, media: data });
       } catch (err) {
+        if (cancelled) return;
         console.error("Error fetching media details:", err);
         if (err.response && err.response.status === 403) {
-          if (!isAuthenticated) {
-            const currentPath = location.pathname + location.search;
-            navigate(`/login?redirect=${encodeURIComponent(currentPath)}`);
-          } else {
-            setError("restricted");
-          }
+          setError("restricted");
         } else {
           setError("Failed to load details. Please try again.");
         }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchDetails();
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [apiType, rawId, authLoading, isAuthenticated, location.pathname, location.search, navigate]);
-
-  // Autoplay trigger
-  useEffect(() => {
-    if (media && !playingVideo) {
-      const isAutoplayRequested = location.state?.autoplay || new URLSearchParams(window.location.search).get("play") === "true";
-      if (isAutoplayRequested) {
-        if (isMovie) {
-          startPlayback({
-            type: type,
-            title: media.title || media.name,
-            duration: (media.runtime || 120) * 60
-          });
-        } else {
-          // TV / Anime / Cartoon series: resume from last saved season/episode or default to S1E1
-          const activeSeason = currentContinueItem?.season || 1;
-          const activeEpisode = currentContinueItem?.episode || 1;
-          startPlayback({
-            type: type === "anime" ? "tv" : type,
-            season: activeSeason,
-            episode: activeEpisode,
-            title: `${media.name || media.title} - S${activeSeason}E${activeEpisode}`
-          });
-        }
-        
-        // Clear autoplay state from window history to avoid repeating on reload
-        if (location.state?.autoplay) {
-          window.history.replaceState({}, document.title);
-        }
-      }
-    }
-  }, [media, location.state, isMovie]);
+    return () => { cancelled = true; };
+  }, [apiType, rawId, authLoading, isAuthenticated, location.pathname]);
 
   // Get user watchlist & continue watching specifically for this content type
   const watchlist = getWatchlist(type);
@@ -209,13 +179,22 @@ const DetailsPage = ({ type: propType }) => {
     }
   };
 
+  const redirectToPlaybackLogin = (params) => {
+    params.set("play", "true");
+    const destination = location.pathname + "?" + params + location.hash;
+    navigate("/login?" + new URLSearchParams({ redirect: destination }));
+  };
+
   const startPlayback = (item, forceStartFromBeginning = false) => {
+    if (isUpcomingContent(media)) return;
     if (!user) {
-      navigate("/login");
-      return;
-    }
-    // Release gate: block playback for upcoming (unreleased) content
-    if (isUpcomingContent(media)) {
+      const params = new URLSearchParams(location.search);
+      if (item.season != null && item.episode != null) {
+        params.set("season", item.season);
+        params.set("episode", item.episode);
+      }
+      if (forceStartFromBeginning) params.set("restart", "true");
+      redirectToPlaybackLogin(params);
       return;
     }
     // Initialize playback time
@@ -281,6 +260,38 @@ const DetailsPage = ({ type: propType }) => {
 
     addContinueWatching(mediaPayload);
   };
+
+  const openRequestedPlayback = useEffectEvent((params) => {
+    if (!user) {
+      if (!isUpcomingContent(media)) redirectToPlaybackLogin(params);
+      return;
+    }
+    const item = { type, title: media.title || media.name };
+    if (isMovie) {
+      item.duration = (media.runtime || 120) * 60;
+    } else {
+      const season = params.get("season");
+      const episode = params.get("episode");
+      const selectedEpisode = /^\d+$/.test(season) && /^[1-9]\d*$/.test(episode);
+      item.season = selectedEpisode ? Number(season) : currentContinueItem?.season ?? 1;
+      item.episode = selectedEpisode ? Number(episode) : currentContinueItem?.episode ?? 1;
+      item.title = `S${item.season}E${item.episode}`;
+      item.duration = type === "anime" ? 1440 : 2700;
+    }
+    startPlayback(item, params.get("restart") === "true");
+  });
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (!media || loading || authLoading || error || handledPlayRequest.current === location.key) return;
+    if (!location.state?.autoplay && params.get("play") !== "true") return;
+    handledPlayRequest.current = location.key;
+    openRequestedPlayback(params);
+    if (isAuthenticated) {
+      for (const param of ["play", "season", "episode", "restart"]) params.delete(param);
+      navigate({ pathname: location.pathname, search: params.toString(), hash: location.hash }, { replace: true });
+    }
+  }, [media, loading, authLoading, error, location, isAuthenticated, navigate]);
 
   const handlePlayerProgress = (progress, duration, eventType) => {
     if (!playingVideo) return;
@@ -374,6 +385,12 @@ const DetailsPage = ({ type: propType }) => {
   }
 
   if (error === "restricted") {
+    if (!isAuthenticated) {
+      const params = new URLSearchParams(location.search);
+      if (location.state?.autoplay) params.set("play", "true");
+      const redirect = location.pathname + (params.size ? "?" + params : "") + location.hash;
+      return <Navigate to={"/login?" + new URLSearchParams({ redirect })} replace />;
+    }
     const isUnderage = user && user.age < 18;
     return (
       <div className="min-h-screen bg-black relative flex items-center justify-center font-[Inter] overflow-hidden text-white px-4">
@@ -548,96 +565,30 @@ const DetailsPage = ({ type: propType }) => {
         ogImage={ogImageUrl}
         jsonLd={combinedJsonLd}
       />
-      {/* Hero Backdrop Banner */}
-      <div className="relative w-full min-h-[60vh] md:min-h-[75vh] flex items-end pt-36 md:pt-44">
-        {backdropPath ? (
-          <img
-            src={`https://image.tmdb.org/t/p/original${backdropPath}`}
-            alt={title}
-            className="absolute inset-0 w-full h-full object-cover animate-fade-in"
-          />
-        ) : (
-          <div className="absolute inset-0 bg-gray-900"></div>
+      <header className="title-hero">
+        {backdropPath && (
+          <img src={`https://image.tmdb.org/t/p/original${backdropPath}`} alt="" className="title-hero__image" />
         )}
-
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-black/20"></div>
-        <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/40 to-transparent"></div>
-
-        <button
-          onClick={handleBack}
-          aria-label="Go Back"
-          className="absolute top-20 md:top-24 left-6 md:left-12 flex items-center justify-center bg-black/60 hover:bg-black/80 text-white rounded-full p-2.5 backdrop-blur-md border border-white/10 transition z-20 cursor-pointer"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6">
-            <path d="M7.82843 10.9999H20V12.9999H7.82843L13.1924 18.3638L11.7782 19.778L4 11.9999L11.7782 4.22168L13.1924 5.63589L7.82843 10.9999Z"></path>
-          </svg>
-        </button>
-
-        <div className="relative max-w-6xl mx-auto w-full px-6 md:px-12 pb-8 md:pb-12 grid grid-cols-1 md:grid-cols-4 gap-8 items-start z-10">
-          <div className="hidden md:block col-span-1 aspect-[2/3] rounded-xl overflow-hidden shadow-2xl border border-white/10">
-            <img
-              src={
-                posterPath
-                  ? `https://image.tmdb.org/t/p/w500${posterPath}`
-                  : "https://images.unsplash.com/photo-1594909122845-11baa439b7bf?auto=format&fit=crop&w=500&q=80"
-              }
-              alt={title}
-              className="w-full h-full object-cover"
-            />
-          </div>
-
-          <div className="col-span-1 md:col-span-3 flex flex-col items-start gap-4">
-            <div className="flex flex-wrap items-center gap-3 text-xs md:text-sm font-medium text-gray-300">
-              {upcoming ? (
-                <span className="bg-violet-600 text-white font-bold px-2 py-0.5 rounded text-xs uppercase">
-                  Upcoming
-                </span>
-              ) : (
-                <span className="bg-yellow-400 text-black font-bold px-2 py-0.5 rounded text-xs uppercase">
-                  {type === "anime" ? "Anime" : type === "cartoon" ? "Cartoon" : type === "tv" ? "TV Show" : type === "web-series" ? "Web Series" : "Movie"}
-                </span>
-              )}
-              {releaseDate && <span>{releaseDate.slice(0, 4)}</span>}
-              {isMovie && runtime && (
-                <>
-                  <span>{"\u2022"}</span>
-                  <span>{formatRuntime(runtime)}</span>
-                </>
-              )}
+        <div className="title-hero__inner">
+          <button onClick={handleBack} className="title-back" aria-label="Go back">
+            <span aria-hidden="true">←</span> Back
+          </button>
+          <div className="title-intro">
+            <div className="title-kicker">
+              <span>{categoryLabel}</span>
+              {upcoming && <span>Upcoming</span>}
             </div>
-
-            <h1 className="text-3xl md:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight">
-              {title}
-            </h1>
-
-            {tagline && <p className="text-yellow-400 italic text-sm md:text-base">{tagline}</p>}
-
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-2">
-                <div className="flex text-yellow-400">
-                  {[...Array(5)].map((_, i) => {
-                    const starVal = i * 2;
-                    const isHalf = parseFloat(rating) > starVal && parseFloat(rating) < starVal + 2;
-                    const isFull = parseFloat(rating) >= starVal + 2;
-                    return (
-                      <svg
-                        key={i}
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        fill={isFull ? "currentColor" : isHalf ? "currentColor" : "none"}
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        className="w-5 h-5"
-                      >
-                        <path d="M12.0006 18.26L4.94715 22.2082L6.52248 14.2799L0.587891 8.7918L8.61493 7.84006L12.0006 0.5L15.3862 7.84006L23.4132 8.7918L17.4787 14.2799L19.054 22.2082L12.0006 18.26Z"></path>
-                      </svg>
-                    );
-                  })}
-                </div>
-                <span className="font-semibold text-sm md:text-base">{rating} / 10</span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+            <h1>{title}</h1>
+            <div className="title-meta">
+              {rating !== "N/A" && <span className="title-score" aria-label={`Rated ${rating} out of 10`}>
+                <span aria-hidden="true">★</span> {rating}<small>/10</small>
+              </span>}
+              {releaseYear && <span>{releaseYear}</span>}
+              {isMovie && runtime > 0 && <span>{formatRuntime(runtime)}</span>}
+            </div>
+            {genres.length > 0 && <div className="title-genres">{genres.map(g => <span key={g.id}>{g.name}</span>)}</div>}
+            {tagline && <p className="title-tagline">{tagline}</p>}
+            <div className={upcoming ? "title-actions" : "title-actions title-actions--released"}>
                 {/* Play / Upcoming CTA buttons */}
                 {upcoming ? (
                   /* ===== UPCOMING CONTENT UI ===== */
@@ -711,7 +662,7 @@ const DetailsPage = ({ type: propType }) => {
                       <>
                         <button
                           onClick={() => startPlayback({ type: type, title, duration: (runtime || 120) * 60 }, true)}
-                          className="bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-bold px-4 py-2 rounded-lg flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                          className="title-play"
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
                             <path d="M8 5V19L19 12L8 5Z" />
@@ -743,7 +694,7 @@ const DetailsPage = ({ type: propType }) => {
                               duration: type === "anime" ? 1440 : 2700,
                             }, true)
                           }
-                          className="bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-bold px-4 py-2 rounded-lg flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                          className="title-play"
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
                             <path d="M8 5V19L19 12L8 5Z" />
@@ -806,38 +757,27 @@ const DetailsPage = ({ type: propType }) => {
                     </button>
                   </>
                 )}
-              </div>
             </div>
+          </div>
+        </div>
+      </header>
 
-            <div className="flex flex-wrap gap-2 mt-1">
-              {genres.map((g) => (
-                <span
-                  key={g.id}
-                  className="bg-white/10 hover:bg-white/20 text-gray-200 text-xs px-3 py-1 rounded-full backdrop-blur-sm transition"
-                >
-                  {g.name}
-                </span>
-              ))}
+      <section className="title-summary" aria-label="Title details">
+        {posterPath && <img className="title-poster" src={`https://image.tmdb.org/t/p/w342${posterPath}`}
+          alt={`${title} poster`} width="160" height="240" />}
+        <div className="title-summary__body">
+          {overview && (
+            <div className="title-overview">
+              <h2>Overview</h2>
+              <p>{overview}</p>
             </div>
-
-            {overview && (
-              <div className="mt-4">
-                <h3 className="text-gray-400 text-xs uppercase font-bold tracking-wider mb-1">
-                  Overview
-                </h3>
-                <p className="text-sm md:text-base text-gray-200 leading-relaxed max-w-3xl">
-                  {overview}
-                </p>
-              </div>
-            )}
-
-            {/* Content-Aware Metadata Grid */}
-            <div className="grid grid-cols-2 gap-x-8 gap-y-4 mt-6 w-full max-w-xl text-sm border-t border-white/5 pt-4">
+          )}
+          <div className="title-facts">
               {isMovie ? (
                 <>
                   <div>
                     <span className="text-zinc-500 text-xs uppercase font-bold">Release Date</span>
-                    <p className="text-gray-200 font-semibold mt-0.5">{releaseDate || "N/A"}</p>
+                    <p className="text-gray-200 font-semibold mt-0.5">{formatReleaseDate(releaseDate) || "N/A"}</p>
                   </div>
                   <div>
                     <span className="text-zinc-500 text-xs uppercase font-bold">Runtime</span>
@@ -996,12 +936,11 @@ const DetailsPage = ({ type: propType }) => {
                 </div>
               </div>
             )}
-          </div>
         </div>
-      </div>
+      </section>
 
       {/* Content sections */}
-      <div className="max-w-6xl mx-auto px-6 md:px-12 mt-12 space-y-12">
+      <div className="title-sections space-y-12">
         {/* Cast & Crew Horizontal Slider */}
         {cast.length > 0 && (
           <div>

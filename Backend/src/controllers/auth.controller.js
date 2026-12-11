@@ -1,3 +1,6 @@
+const crypto = require("node:crypto");
+const { sendEmail, isEmailConfigured } = require("../utils/sendEmail");
+const { migrationTicket, requestCode, verifyCode } = require("./phone.controller");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const { OAuth2Client } = require("google-auth-library");
@@ -461,75 +464,29 @@ const setCookieToken = (res, token) => {
   });
 };
 
-// @desc    Register a new user
-// @route   POST /api/auth/signup
-// @access  Public
-const signup = async (req, res) => {
-  const { name, email, password, confirmPassword, dob } = req.body;
-
-  if (!name || !email || !password || !confirmPassword || !dob) {
-    return res.status(400).json({ error: "All fields are required." });
-  }
-
-  if (password !== confirmPassword) {
-    return res.status(400).json({ error: "Passwords do not match." });
-  }
-
-  if (password.length < 6) {
-    return res
-      .status(400)
-      .json({ error: "Password must be at least 6 characters." });
-  }
-
-  try {
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      return res.status(400).json({ error: "Email is already registered." });
+const verifyPhone = verifyCode(async (user, res) => {
+  if (user.dob) {
+    user.age = calculateAge(user.dob);
+    user.isAdult = user.age >= 18;
+    if (!user.isAdult) {
+      user.safeMode = true;
+      user.hideMature = true;
     }
-
-    const age = calculateAge(dob);
-    const isAdult = age >= 18;
-    const safeMode = !isAdult;
-    const hideMature = !isAdult;
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const avatarUrl = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`;
-
-    const user = await User.create({
-      name,
-      email,
-      password: hashedPassword,
-      avatar: avatarUrl,
-      dob,
-      age,
-      isAdult,
-      safeMode,
-      hideMature,
-    });
-
-    const token = generateToken(user._id);
-    setCookieToken(res, token);
-
-    const userResponse = await filterUserMediaLists(user);
-
-    return res.status(201).json({
-      message: "Account created successfully.",
-      user: userResponse,
-      token,
-    });
-  } catch (error) {
-    console.error("Signup Error:", error.message);
-    return res.status(500).json({ error: "Server error during registration." });
+    if (user.isModified()) await user.save();
   }
-};
+  const profile = await filterUserMediaLists(user);
+  const token = generateToken(user._id);
+  setCookieToken(res, token);
+  return res.json({ token, user: profile });
+});
 
 // @desc    Authenticate user & get token
 // @route   POST /api/auth/login
 // @access  Public
 const login = async (req, res) => {
-  const { email, password, rememberMe } = req.body;
+  const { email, password } = req.body;
 
-  if (!email || !password) {
+  if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
     return res.status(400).json({ error: "Email and password are required." });
   }
 
@@ -555,7 +512,7 @@ const login = async (req, res) => {
       await incrementFailedAttempts(req.ip, email, "login");
       return res.status(400).json({
         error:
-          "This email is registered with Google Sign-in. Please log in with Google.",
+          "Use phone or Google sign-in for this account.",
       });
     }
 
@@ -568,46 +525,7 @@ const login = async (req, res) => {
     // Success! Clear failed attempts
     await clearFailedAttempts(req.ip, email);
 
-    // Recalculate age on every login (user may have turned 18 since last session)
-    if (user.dob) {
-      const currentAge = calculateAge(user.dob);
-      const wasAdult = user.isAdult;
-      user.age = currentAge;
-      user.isAdult = currentAge >= 18;
-
-      // If user just turned 18, keep existing preferences
-      // If user is still minor, enforce restrictions
-      if (!user.isAdult) {
-        user.safeMode = true;
-        user.hideMature = true;
-      }
-
-      if (user.age !== currentAge || user.isAdult !== wasAdult) {
-        await user.save();
-      }
-    }
-
-    const token = generateToken(user._id);
-
-    // Adjust cookie age if Remember Me is checked
-    const isProduction = process.env.NODE_ENV === "production";
-    const cookieMaxAge = rememberMe
-      ? 30 * 24 * 60 * 60 * 1000
-      : 24 * 60 * 60 * 1000; // 30 days vs 1 day
-    res.cookie("token", token, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: isProduction ? "none" : "lax",
-      maxAge: cookieMaxAge,
-    });
-
-    const userResponse = await filterUserMediaLists(user);
-
-    return res.json({
-      message: "Logged in successfully.",
-      user: userResponse,
-      token,
-    });
+    return res.json({ migrationTicket: migrationTicket(user) });
   } catch (error) {
     console.error("Login Error:", error.message);
     return res.status(500).json({ error: "Server error during login." });
@@ -617,6 +535,33 @@ const login = async (req, res) => {
 // @desc    Google Authentication
 // @route   POST /api/auth/google
 // @access  Public
+const adminLogin = async (req, res) => {
+  const { email, password } = req.body || {};
+  if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password || password.length > 256) {
+    return res.status(400).json({ error: "Enter your admin email and password." });
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+  try {
+    if (await shouldRequireCaptcha(req.ip, normalizedEmail)) {
+      res.set("Retry-After", "900");
+      return res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." });
+    }
+    const user = await User.findOne({ email: normalizedEmail });
+    const valid = user?.password && await bcrypt.compare(password, user.password);
+    if (!valid || user.suspended || !["admin", "superadmin"].includes(user.role)) {
+      await incrementFailedAttempts(req.ip, normalizedEmail, "login");
+      return res.status(401).json({ error: "Invalid admin credentials." });
+    }
+    await clearFailedAttempts(req.ip, normalizedEmail);
+    const profile = await filterUserMediaLists(user);
+    const token = generateToken(user._id);
+    setCookieToken(res, token);
+    return res.json({ token, user: profile });
+  } catch (error) {
+    return res.status(503).json({ error: "Admin sign-in is temporarily unavailable." });
+  }
+};
+
 const googleLogin = async (req, res) => {
   const { credential } = req.body;
 
@@ -1199,26 +1144,80 @@ const removeContinueWatching = async (req, res) => {
   }
 };
 
+const sendResetEmail = (email, link) => sendEmail({
+  to: email,
+  subject: "Reset your MoviGenix password",
+  text: `Use this link within 15 minutes to choose a new MoviGenix password:\n\n${link}\n\nIf you did not request this, you can ignore this email.`,
+});
+
 // @desc    Request forgot password reset link
 // @route   POST /api/auth/forgot-password
 // @access  Public
 const forgotPassword = async (req, res) => {
-  const { email } = req.body;
-
-  if (!email) {
-    return res.status(400).json({ error: "Email is required." });
+  const email = req.body?.email;
+  if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return res.status(400).json({ error: "Enter a valid email address." });
   }
 
   try {
-    const user = await User.findOne({ email });
-    // Return mock success response to avoid email enumeration
-    console.log(`[Forgot Password] Password reset requested for email: ${email}`);
-    return res.json({
-      message: "A password reset link has been sent to your email (Mock Flow).",
+    if (!isEmailConfigured()) {
+      return res.status(503).json({ error: "Password recovery email is not configured yet." });
+    }
+    const link = new URL("/forgot-password", process.env.FRONTEND_URL);
+    const token = crypto.randomBytes(32).toString("hex");
+    link.hash = new URLSearchParams({ token }).toString();
+    const hash = crypto.createHash("sha256").update(token).digest("hex");
+    const now = Date.now();
+    const lifetime = 15 * 60_000;
+    const user = await User.findOneAndUpdate({
+      email: email.trim().toLowerCase(),
+      password: { $type: "string" },
+      $or: [
+        { resetExpiresAt: null },
+        { resetExpiresAt: { $lte: new Date(now + lifetime - 60_000) } },
+      ],
+    }, { $set: { resetTokenHash: hash, resetExpiresAt: new Date(now + lifetime) } }).select("email");
+    if (user) {
+      try {
+        await sendResetEmail(user.email, link.href);
+      } catch {
+        await User.updateOne({ _id: user._id, resetTokenHash: hash }, {
+          $unset: { resetTokenHash: 1, resetExpiresAt: 1 },
+        });
+        console.error("Password reset email delivery failed.");
+      }
+    }
+    return res.json({ message: "If this email has a password account, you’ll receive a reset link shortly." });
+  } catch {
+    return res.status(503).json({ error: "Password recovery is temporarily unavailable." });
+  }
+};
+
+const resetPassword = async (req, res) => {
+  const { token, password } = req.body || {};
+  const invalid = "This reset link is invalid or has expired. Request a new link.";
+  if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) {
+    return res.status(400).json({ error: invalid });
+  }
+  if (typeof password !== "string" || password.length < 6 || Buffer.byteLength(password) > 72) {
+    return res.status(400).json({ error: "Use at least 6 characters and at most 72 bytes for your password." });
+  }
+  try {
+    const hash = crypto.createHash("sha256").update(token).digest("hex");
+    const user = await User.exists({ resetTokenHash: hash, resetExpiresAt: { $gt: new Date() } });
+    if (!user) return res.status(400).json({ error: invalid });
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const result = await User.updateOne({
+      _id: user._id, resetTokenHash: hash, resetExpiresAt: { $gt: new Date() },
+    }, {
+      $set: { password: hashedPassword },
+      $unset: { resetTokenHash: 1, resetExpiresAt: 1 },
     });
-  } catch (error) {
-    console.error("Forgot Password Error:", error.message);
-    return res.status(500).json({ error: "Server error during password reset request." });
+    if (!result.modifiedCount) return res.status(400).json({ error: invalid });
+    clearUserCache(user._id);
+    return res.json({ message: "Password updated. You can now sign in with your new password." });
+  } catch {
+    return res.status(503).json({ error: "Unable to reset your password. Try again." });
   }
 };
 
@@ -1276,7 +1275,9 @@ const getNotifyMeList = async (req, res) => {
 };
 
 module.exports = {
-  signup,
+  adminLogin,
+  requestCode,
+  verifyPhone,
   login,
   googleLogin,
   logout,
@@ -1287,6 +1288,7 @@ module.exports = {
   addContinueWatching,
   removeContinueWatching,
   forgotPassword,
+  resetPassword,
   toggleNotifyMe,
   getNotifyMeList,
 };

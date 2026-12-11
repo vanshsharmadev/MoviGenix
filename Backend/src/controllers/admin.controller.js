@@ -1,3 +1,4 @@
+const { clearUserCache } = require("../middlewares/auth.middleware");
 const User = require("../models/User.model");
 const Session = require("../models/Session.model");
 const WatchHistory = require("../models/WatchHistory.model");
@@ -231,7 +232,8 @@ const getAnalyticsGrowth = async (req, res) => {
     const { filter = "month" } = req.query;
     let daysToFetch = 30;
     
-    if (filter === "week") daysToFetch = 7;
+    if (filter === "today") daysToFetch = 1;
+    else if (filter === "week") daysToFetch = 7;
     else if (filter === "year") daysToFetch = 365;
 
     const signupTrends = [];
@@ -242,19 +244,35 @@ const getAnalyticsGrowth = async (req, res) => {
 
     const now = new Date();
     
+    const firstDay = new Date(now);
+    firstDay.setDate(firstDay.getDate() - daysToFetch + 1);
+    firstDay.setHours(0, 0, 0, 0);
+    const lastDay = new Date(now);
+    lastDay.setHours(24, 0, 0, 0);
+    const signups = await User.find({ createdAt: { $gte: firstDay, $lt: lastDay } })
+      .select("createdAt googleId -_id").lean();
+    const daily = new Map();
+    for (const signup of signups) {
+      const day = new Date(signup.createdAt);
+      day.setHours(0, 0, 0, 0);
+      const counts = daily.get(day.getTime()) || { total: 0, google: 0 };
+      counts.total++;
+      if (signup.googleId != null) counts.google++;
+      daily.set(day.getTime(), counts);
+    }
+
     // Aggregate daily data
     for (let i = daysToFetch - 1; i >= 0; i--) {
-      const date = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+      const date = new Date(now);
+      date.setDate(date.getDate() - i);
       const startOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
       const endOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
 
       const label = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
       
-      const daySignups = await User.countDocuments({ createdAt: { $gte: startOfDay, $lt: endOfDay } });
-      const dayGoogleSignups = await User.countDocuments({ 
-        createdAt: { $gte: startOfDay, $lt: endOfDay },
-        googleId: { $exists: true, $ne: null }
-      });
+      const counts = daily.get(startOfDay.getTime());
+      const daySignups = counts?.total || 0;
+      const dayGoogleSignups = counts?.google || 0;
       const dayEmailSignups = daySignups - dayGoogleSignups;
 
       signupTrends.push({ label, count: daySignups });
@@ -570,8 +588,12 @@ const promoteUserToAdmin = async (req, res) => {
       return res.status(404).json({ error: "User not found with this email." });
     }
 
+    if (user.role === "superadmin") {
+      return res.status(409).json({ error: "This account is already a super administrator." });
+    }
     user.role = "admin";
     await user.save();
+    clearUserCache(user.id);
 
     res.status(200).json({ success: true, message: `User ${user.email} promoted to Admin.` });
   } catch (error) {
@@ -640,7 +662,10 @@ const updateUserDetails = async (req, res) => {
 
     if (name) user.name = name.trim();
     if (email) user.email = email.trim().toLowerCase();
-    if (role) {
+    if (role && role !== user.role) {
+      if (req.user.role !== "superadmin") {
+        return res.status(403).json({ error: "Only super administrators can change account roles." });
+      }
       if (!["user", "admin", "superadmin"].includes(role)) {
         return res.status(400).json({ error: "Invalid role value." });
       }
@@ -673,7 +698,6 @@ const updateUserDetails = async (req, res) => {
     }
 
     await user.save();
-    const { clearUserCache } = require("../middlewares/auth.middleware");
     clearUserCache(id);
 
     res.status(200).json({
@@ -702,7 +726,6 @@ const toggleUserSuspension = async (req, res) => {
 
     user.suspended = !user.suspended;
     await user.save();
-    const { clearUserCache } = require("../middlewares/auth.middleware");
     clearUserCache(id);
 
     res.status(200).json({
@@ -741,7 +764,6 @@ const deleteUser = async (req, res) => {
     }
 
     // 3. Clear user cache
-    const { clearUserCache } = require("../middlewares/auth.middleware");
     clearUserCache(id);
 
     // 4. Create Audit Log

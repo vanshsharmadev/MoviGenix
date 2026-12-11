@@ -15,13 +15,13 @@ const WebSeries = React.lazy(() => import('../pages/WebSeries'));
 const ExplorePage = React.lazy(() => import('../pages/ExplorePage'));
 
 const LoginPage = React.lazy(() => import('../pages/LoginPage'));
-const SignupPage = React.lazy(() => import('../pages/SignupPage'));
 const ForgotPasswordPage = React.lazy(() => import('../pages/ForgotPasswordPage'));
 const ProfilePage = React.lazy(() => import('../pages/ProfilePage'));
 
 import CategoryGuard from '../components/CategoryGuard';
 
 // Admin Dashboard Components
+const AdminLogin = React.lazy(() => import('../pages/Admin/AdminLogin'));
 const AdminRoute = React.lazy(() => import('../components/AdminRoute'));
 const AdminLayout = React.lazy(() => import('../pages/Admin/AdminLayout'));
 const AdminDashboard = React.lazy(() => import('../pages/Admin/AdminDashboard'));
@@ -59,13 +59,14 @@ const Approute = () => {
         
         {/* Auth Guest Routes */}
         <Route path='/login' element={<GuestRoute><LoginPage /></GuestRoute>} />
-        <Route path='/signup' element={<GuestRoute><SignupPage /></GuestRoute>} />
+        <Route path='/signup' element={<GuestRoute><LoginPage /></GuestRoute>} />
         <Route path='/forgot-password' element={<GuestRoute><ForgotPasswordPage /></GuestRoute>} />
         
         {/* Auth Protected Routes */}
         <Route path='/profile' element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
 
         {/* Admin Dashboard Protected Routes */}
+        <Route path='/admin/login' element={<AdminLogin />} />
         <Route path='/admin' element={<AdminRoute><AdminLayout /></AdminRoute>}>
           <Route index element={<AdminDashboard />} />
           <Route path='users' element={<AdminUsers />} />

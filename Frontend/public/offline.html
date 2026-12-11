@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>No internet connection · MoviGenix</title>
+  <style>
+    * { box-sizing: border-box; }
+    :host, body { margin: 0; color: #fff; background: #0b0b11; font: 16px/1.5 system-ui, sans-serif; }
+    main { min-height: 100vh; min-height: 100dvh; display: grid; place-content: center; padding: 2rem; text-align: center;
+      background: radial-gradient(ellipse at 50% 40%, #2b1931, transparent 58%); }
+    .film { position: relative; width: 100px; margin: 0 auto 2rem; padding-top: 24px; }
+    .slate { height: 56px; border: 2px solid #edb4cc; border-radius: 0 0 10px 10px; background: #271e2d; display: grid; place-items: center; }
+    .slate::after { content: ''; border-left: 16px solid #ffb9d1; border-top: 10px solid transparent; border-bottom: 10px solid transparent; }
+    .clapper { position: absolute; top: 9px; left: 0; width: 100%; height: 16px; border-radius: 4px;
+      background: repeating-linear-gradient(-48deg, #efafca 0 15px, #4b344a 15px 29px); transform-origin: bottom left;
+      animation: clap 3s ease-in-out infinite; }
+    @keyframes clap { 0%, 65%, 100% { transform: rotate(-13deg); } 43%, 53% { transform: rotate(0deg); } }
+    @media (prefers-reduced-motion: reduce) { .clapper { animation: none; transform: rotate(-10deg); } }
+    h1 { margin: 0; font-size: clamp(1.8rem, 5vw, 3.2rem); line-height: 1.15; letter-spacing: -.04em; }
+    p { margin: 1rem auto 0; color: #c5bdcc; max-width: 34ch; }
+    button { justify-self: center; margin-top: 1.75rem; padding: .75rem 1.5rem; border: 0; border-radius: 2rem; background: #f4c3d7; color: #251020; font: inherit; font-weight: 650; cursor: pointer; }
+    button:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="film" aria-hidden="true"><div class="clapper"></div><div class="slate"></div></div>
+    <h1>No internet connection</h1>
+    <p id="status" role="status">MoviGenix will return when your connection is back.</p>
+    <button type="button" id="retry">Try again</button>
+  </main>
+  <script>
+    function reconnect() {
+      window.location.reload();
+    }
+    document.getElementById("retry").addEventListener("click", () => {
+      if (navigator.onLine) reconnect();
+      else document.getElementById("status").textContent = "Still offline. Check your Wi-Fi or mobile data.";
+    });
+    window.addEventListener("online", reconnect);
+  </script>
+</body>
+</html>

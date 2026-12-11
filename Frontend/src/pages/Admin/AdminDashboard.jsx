@@ -12,6 +12,7 @@ const AdminDashboard = () => {
 
   const fetchStats = async () => {
     try {
+      setError(null);
       const data = await getDashboardStatsApi();
       if (data.success) {
         setStats(data.stats);
@@ -54,7 +55,8 @@ const AdminDashboard = () => {
     return (
       <div className="flex h-[60vh] flex-col items-center justify-center text-center">
         <i className="ri-error-warning-line text-5xl text-pink-500 mb-4"></i>
-        <h3 className="text-xl font-bold">{error}</h3>
+        <h3 role="alert" className="text-xl font-bold">{error}</h3>
+        <button className="glow-btn rounded-lg px-5 py-3 mt-5" onClick={fetchStats}>Try again</button>
       </div>
     );
   }
@@ -70,7 +72,7 @@ const AdminDashboard = () => {
     const range = maxVal - minVal || 1;
     
     const coords = points.map((p, idx) => {
-      const x = (idx / (points.length - 1)) * (width - padding * 2) + padding;
+      const x = (idx / Math.max(1, points.length - 1)) * (width - padding * 2) + padding;
       const y = height - ((p - minVal) / range) * (height - padding * 2) - padding;
       return `${x},${y}`;
     });

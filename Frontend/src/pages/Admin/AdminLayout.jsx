@@ -22,20 +22,19 @@ const AdminLayout = () => {
   // CSV Export helper
   const exportToCSV = (data, filename = "export.csv") => {
     if (!data || !data.length) return;
-    const headers = Object.keys(data[0]).join(",");
-    const rows = data.map((row) =>
-      Object.values(row)
-        .map((val) => `"${String(val).replace(/"/g, '""')}"`)
-        .join(",")
-    );
-    const csvContent = "data:text/csv;charset=utf-8," + [headers, ...rows].join("\n");
-    const encodedUri = encodeURI(csvContent);
+    const columns = Object.keys(data[0]);
+    const cell = value => {
+      let text = String(value ?? "");
+      if (/^[=+@-]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const csv = [columns.map(cell).join(","), ...data.map(row => columns.map(key => cell(row[key])).join(","))].join("\r\n");
+    const url = URL.createObjectURL(new Blob(["﻿", csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", filename);
-    document.body.appendChild(link);
+    link.href = url;
+    link.download = filename;
     link.click();
-    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // JSON Export helper
@@ -61,7 +60,7 @@ const AdminLayout = () => {
           <div className="flex items-center gap-3 mb-8">
             <img
               src="/assets/movigenix-m-logo.png"
-              alt="Logo"
+              alt="MoviGenix"
               className="h-10 cursor-pointer select-none"
               onClick={() => navigate("/")}
             />
@@ -100,7 +99,7 @@ const AdminLayout = () => {
             )}
             <div className="overflow-hidden">
               <p className="text-sm font-semibold text-white truncate">{user?.name || "Administrator"}</p>
-              <p className="text-xs text-gray-400 truncate">{user?.email || "admin@movigenix.com"}</p>
+              <p className="text-xs text-gray-400 truncate">{user?.email || user?.phone || "Administrator"}</p>
             </div>
           </div>
 
@@ -115,7 +114,7 @@ const AdminLayout = () => {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col min-h-screen md:ml-64">
+      <main className="min-w-0 flex-1 flex flex-col min-h-screen md:ml-64">
         {/* Top Header navbar */}
         <header className="h-20 border-b border-white/5 bg-black/80 px-6 md:px-10 flex items-center justify-between backdrop-blur-xl sticky top-0 z-20">
           <div className="flex items-center gap-4">
@@ -127,8 +126,9 @@ const AdminLayout = () => {
           {/* Filters & Export Options */}
           <div className="flex items-center gap-3">
             {/* Timeframe Filter Dropdown */}
-            <div className="relative">
+            {location.pathname === "/admin/analytics" && <div className="relative">
               <select
+                aria-label="Analytics period"
                 value={timeFilter}
                 onChange={(e) => setTimeFilter(e.target.value)}
                 className="bg-slate-900 border border-white/10 rounded-xl px-4 py-2 text-sm text-gray-200 outline-none cursor-pointer focus:border-blue-500/50"
@@ -138,10 +138,16 @@ const AdminLayout = () => {
                 <option value="month">Monthly</option>
                 <option value="year">Yearly</option>
               </select>
-            </div>
+            </div>}
+            <Link to="/" className="admin-site-link">View website <i aria-hidden="true" className="ri-arrow-right-up-line" /></Link>
           </div>
         </header>
 
+        <nav aria-label="Admin pages" className="admin-mobile-nav md:hidden">
+          {menuItems.map(item => <NavLink key={item.path} to={item.path} end={item.path === "/admin"}>
+            <i aria-hidden="true" className={item.icon} /> {item.name}
+          </NavLink>)}
+        </nav>
         {/* Content Box */}
         <div className="flex-1 p-6 md:p-10">
           <Outlet context={{ timeFilter, setTimeFilter, exportToCSV, exportToJSON }} />

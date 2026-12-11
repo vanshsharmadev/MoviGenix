@@ -1870,72 +1870,18 @@ const getAnimeCollection = async (req, res) => {
   }
 };
 
-const PLAYER_PRIORITY = ["ScreenScape", "VidKing", "VidCore", "VidFast", "VidSuper"];
-
-// Map frontend server IDs to internal player names
-const SERVER_TO_PLAYER = {
-  main: "VidKing",
-  scape: "ScreenScape",
-  core: "VidCore",
-  fast: "VidFast",
-  super: "VidSuper"
-};
-
-const PLAYER_LANGUAGES = {
-  ScreenScape: ["hi", "te", "ta", "ml"],      // Regional/Indian languages
-  VidKing: ["en", "hi", "te", "ta", "ml", "kn", "pa", "fr", "es", "de", "ja", "ko", "zh"], // Main multi-language server
-  VidCore: ["en", "fr", "es", "de"],         // Western languages
-  VidFast: ["ja", "ko", "zh"],               // Asian languages
-  VidSuper: ["en", "hi", "te", "ta", "ml", "kn", "pa"] // Multi-lingual super-set
-};
-
-// Map ISO-639-1 code to ScreenScape format
-const getScreenScapeLang = (iso) => {
-  const mapping = {
-    en: "eng",
-    hi: "hin",
-    te: "tel",
-    ta: "tam",
-    ml: "mal",
-    kn: "kan",
-    ja: "japanese",
-    ko: "korean",
-    fr: "french",
-    es: "spanish"
-  };
-  return mapping[iso] || iso;
-};
-
-const selectPlayerForLanguage = (selectedLang, excludeList = [], forcedServer = null) => {
-  // If user explicitly chose a server, force that player
-  if (forcedServer && SERVER_TO_PLAYER[forcedServer]) {
-    return SERVER_TO_PLAYER[forcedServer];
+const VIDUKI_BASE_URL = (process.env.PLAYER_VIDUKI || "https://www.viduki.net").replace(/\/+$/, "");
+function getPlayerEmbed(server, path) {
+  if (server === "vidsrc") {
+    return { player: "VidSrc", embedUrl: `https://vidsrc.mov/embed/${path}` };
   }
-
-  const lang = selectedLang ? selectedLang.toLowerCase() : "en";
-  
-  // First, find a player supporting the requested language that is not excluded
-  for (const player of PLAYER_PRIORITY) {
-    if (excludeList.includes(player)) continue;
-    const supported = PLAYER_LANGUAGES[player];
-    if (supported && supported.includes(lang)) {
-      return player;
-    }
-  }
-  
-  // Fallback: Return the highest priority player that is not excluded (even if language differs)
-  for (const player of PLAYER_PRIORITY) {
-    if (excludeList.includes(player)) continue;
-    return player;
-  }
-  
-  return null;
-};
+  return { player: "Viduki", embedUrl: `${VIDUKI_BASE_URL}/1/${path}?color=ffc600` };
+}
 
 const getSecureMoviePlayerUrl = async (req, res) => {
   try {
     const { id } = req.params;
-    const { audio = "en", progress = 0, exclude = "", server = "" } = req.query;
+    const { audio = "en" } = req.query;
 
     if (!id) {
       return res.status(400).json({ error: "Movie ID is required" });
@@ -1946,37 +1892,7 @@ const getSecureMoviePlayerUrl = async (req, res) => {
       return res.status(403).json({ error: "Access denied. This content is age restricted.", isAdultContent: true });
     }
 
-    // Smart Player Selection (forced if user picked a specific server)
-    const excludeList = exclude ? exclude.split(",") : [];
-    const forcedServer = server && SERVER_TO_PLAYER[server] ? server : null;
-    const player = selectPlayerForLanguage(audio, excludeList, forcedServer);
-    if (!player) {
-      return res.json({ error: "No playback sources found for this content" });
-    }
-
-    let embedUrl;
-    if (player === "ScreenScape") {
-      const baseUrl = process.env.PLAYER_SCREENSCAPE || "https://nxsha.screenscape.me/embed";
-      const lanVal = getScreenScapeLang(audio);
-      embedUrl = `${baseUrl}?tmdb=${id}&type=movie&lan=${lanVal}`;
-    } else if (player === "VidKing") {
-      const baseUrl = process.env.VIDKING_BASE_URL || "https://www.vidking.net";
-      embedUrl = `${baseUrl}/embed/movie/${id}?autoplay=true`;
-      if (progress && parseInt(progress) > 0) embedUrl += `&progress=${progress}`;
-      if (audio && audio !== "original") embedUrl += `&audio=${audio}`;
-    } else if (player === "VidCore") {
-      const baseUrl = process.env.PLAYER_VIDCORE || "https://vidcore.net";
-      embedUrl = `${baseUrl}/movie/${id}?autoPlay=true`;
-      if (progress && parseInt(progress) > 0) embedUrl += `&startAt=${progress}`;
-    } else if (player === "VidFast") {
-      const baseUrl = process.env.PLAYER_VIDFAST || "https://vidfast.pro";
-      embedUrl = `${baseUrl}/movie/${id}?autoPlay=true`;
-      if (progress && parseInt(progress) > 0) embedUrl += `&startAt=${progress}`;
-    } else if (player === "VidSuper") {
-      const baseUrl = process.env.PLAYER_VIDSUPER || "https://vidsuper.net";
-      embedUrl = `${baseUrl}/movie/${id}?autoplay=true`;
-      if (progress && parseInt(progress) > 0) embedUrl += `&progress=${progress}`;
-    }
+    const { player, embedUrl } = getPlayerEmbed(req.query.server, `movie/${encodeURIComponent(id)}`);
 
     res.json({
       player,
@@ -1993,7 +1909,7 @@ const getSecureMoviePlayerUrl = async (req, res) => {
 const getSecureTVPlayerUrl = async (req, res) => {
   try {
     const { id, season, episode } = req.params;
-    const { audio = "en", progress = 0, exclude = "", server = "" } = req.query;
+    const { audio = "en" } = req.query;
 
     if (!id || !season || !episode) {
       return res.status(400).json({ error: "Show ID, season, and episode are required" });
@@ -2004,37 +1920,7 @@ const getSecureTVPlayerUrl = async (req, res) => {
       return res.status(403).json({ error: "Access denied. This content is age restricted.", isAdultContent: true });
     }
 
-    // Smart Player Selection (forced if user picked a specific server)
-    const excludeList = exclude ? exclude.split(",") : [];
-    const forcedServer = server && SERVER_TO_PLAYER[server] ? server : null;
-    const player = selectPlayerForLanguage(audio, excludeList, forcedServer);
-    if (!player) {
-      return res.json({ error: "No playback sources found for this content" });
-    }
-
-    let embedUrl;
-    if (player === "ScreenScape") {
-      const baseUrl = process.env.PLAYER_SCREENSCAPE || "https://nxsha.screenscape.me/embed";
-      const lanVal = getScreenScapeLang(audio);
-      embedUrl = `${baseUrl}?tmdb=${id}&type=tv&s=${season}&e=${episode}&lan=${lanVal}`;
-    } else if (player === "VidKing") {
-      const baseUrl = process.env.VIDKING_BASE_URL || "https://www.vidking.net";
-      embedUrl = `${baseUrl}/embed/tv/${id}/${season}/${episode}?autoplay=true`;
-      if (progress && parseInt(progress) > 0) embedUrl += `&progress=${progress}`;
-      if (audio && audio !== "original") embedUrl += `&audio=${audio}`;
-    } else if (player === "VidCore") {
-      const baseUrl = process.env.PLAYER_VIDCORE || "https://vidcore.net";
-      embedUrl = `${baseUrl}/tv/${id}/${season}/${episode}?autoPlay=true`;
-      if (progress && parseInt(progress) > 0) embedUrl += `&startAt=${progress}`;
-    } else if (player === "VidFast") {
-      const baseUrl = process.env.PLAYER_VIDFAST || "https://vidfast.pro";
-      embedUrl = `${baseUrl}/tv/${id}/${season}/${episode}?autoPlay=true`;
-      if (progress && parseInt(progress) > 0) embedUrl += `&startAt=${progress}`;
-    } else if (player === "VidSuper") {
-      const baseUrl = process.env.PLAYER_VIDSUPER || "https://vidsuper.net";
-      embedUrl = `${baseUrl}/tv/${id}/${season}/${episode}?autoplay=true`;
-      if (progress && parseInt(progress) > 0) embedUrl += `&progress=${progress}`;
-    }
+    const { player, embedUrl } = getPlayerEmbed(req.query.server, `tv/${encodeURIComponent(id)}/${encodeURIComponent(season)}/${encodeURIComponent(episode)}`);
 
     res.json({
       player,

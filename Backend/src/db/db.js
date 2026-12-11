@@ -255,6 +255,15 @@ const connectToDB = async () => {
     try{
         await mongoose.connect(process.env.MONGO_URI);
         console.log("DB connected Succesfully.");
+        const User = require("../models/User.model");
+        await User.createIndexes();
+        // The replacement index already enforces uniqueness for all existing emails.
+        const indexes = await User.collection.indexes();
+        if (indexes.some(index => index.name === "email_1" && index.unique && !index.partialFilterExpression)) {
+          await User.collection.dropIndex("email_1").catch(err => {
+            if (err.codeName !== "IndexNotFound") throw err;
+          });
+        }
         await migrateDatabase();
         await seedAnalyticsData();
     }

@@ -49,6 +49,7 @@ const AdminUsers = () => {
   const fetchUsers = async () => {
     try {
       setLoading(true);
+      setError(null);
       const params = {
         search,
         loginMethod,
@@ -261,7 +262,7 @@ const AdminUsers = () => {
         {loading ? (
           <div className="py-20"><Loader /></div>
         ) : error ? (
-          <div className="py-20 text-center text-pink-500">{error}</div>
+          <div className="py-20 text-center"><p role="alert" className="text-pink-400">{error}</p><button className="glow-btn rounded-lg px-5 py-3 mt-5" onClick={fetchUsers}>Try again</button></div>
         ) : users.length === 0 ? (
           <div className="py-20 text-center text-gray-500">No matching user records found.</div>
         ) : (
@@ -604,6 +605,7 @@ const AdminUsers = () => {
                 <div>
                   <label className="block text-xxs uppercase tracking-wider text-gray-400 font-bold mb-1 pl-1">Role</label>
                   <select 
+                    disabled={!isSuperAdmin}
                     value={editForm.role} 
                     onChange={(e) => setEditForm(prev => ({ ...prev, role: e.target.value }))}
                     className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white outline-none focus:border-blue-500/50 cursor-pointer"

@@ -21,8 +21,7 @@ const {
   addContentRating,
 } = require("../controllers/admin.controller");
 
-// Admin promotion endpoint (open or protected by login, so developers can activate admin easily)
-router.post("/promote", promoteUserToAdmin);
+router.post("/promote", protect, superAdminProtect, promoteUserToAdmin);
 
 // Dashboard routes (strictly restricted to administrators)
 router.get("/dashboard-stats", protect, adminProtect, getDashboardStats);

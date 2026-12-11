@@ -4,6 +4,10 @@ import { getPopularMovies } from "../services/api";
 import { authClient } from "../services/api";
 
 const ForgotPasswordPage = () => {
+  const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("token"));
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [complete, setComplete] = useState(false);
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -36,36 +40,30 @@ const ForgotPasswordPage = () => {
     setSuccessMsg("");
     setErrors({});
 
-    const newErrors = {};
-    if (!email.trim()) {
-      newErrors.email = "Email is required.";
-    } else {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.com$/i;
-      if (!emailRegex.test(email)) {
-        newErrors.email = "Please enter a valid email containing '@' and ending with '.com'.";
-      }
+    if (token && password !== confirmation) {
+      setErrorMsg("Your passwords do not match.");
+      return;
     }
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
+    if (!token && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setErrors({ email: "Enter a valid email address." });
       return;
     }
 
     try {
       setLoading(true);
-      const response = await authClient.post("/forgot-password", {
-        email,
-      });
-
-      setSuccessMsg(
-        response.data.message ||
-          "A password reset link has been sent to your email (Mock Flow)."
-      );
+      const response = token
+        ? await authClient.post("/reset-password", { token, password })
+        : await authClient.post("/forgot-password", { email: email.trim() });
+      setSuccessMsg(response.data.message);
+      if (token) {
+        setPassword("");
+        setConfirmation("");
+        setComplete(true);
+        window.history.replaceState(window.history.state, "", window.location.pathname);
+      }
       setEmail("");
     } catch (err) {
-      const errMsg = err.response?.data?.error || "Something went wrong. Please try again.";
-      setErrorMsg(errMsg);
-      setErrors({ email: errMsg });
+      setErrorMsg(err.response?.data?.error || "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -112,7 +110,7 @@ const ForgotPasswordPage = () => {
             RESET PASSWORD
           </h2>
           <p className="text-xs text-zinc-400 mt-1">
-            Enter your email address to receive a password reset link.
+            {token ? "Choose a new password for your account." : "Enter your email address to receive a password reset link."}
           </p>
         </div>
 
@@ -130,8 +128,20 @@ const ForgotPasswordPage = () => {
         )}
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-          {/* Email input */}
+        {!complete && <form onSubmit={handleSubmit} className="space-y-5">
+          {token ? <>
+            {[
+              ["New password", password, setPassword],
+              ["Confirm new password", confirmation, setConfirmation],
+            ].map(([label, value, setValue]) => (
+              <label key={label} className="block text-sm text-white">
+                {label}
+                <input type="password" autoComplete="new-password" required minLength={6}
+                  value={value} onChange={(e) => setValue(e.target.value)} disabled={loading}
+                  className="mt-1 w-full rounded-xl border border-white/10 bg-zinc-900 px-4 py-3 text-white" />
+              </label>
+            ))}
+          </> : (
           <div className="relative">
             <input
               type="email"
@@ -150,9 +160,7 @@ const ForgotPasswordPage = () => {
             {errors.email && (
               <p className="text-red-400 text-xs mt-1 pl-1 text-left">{errors.email}</p>
             )}
-          </div>
-
-
+          </div>)}
 
           {/* Submit Button */}
           <button
@@ -163,14 +171,14 @@ const ForgotPasswordPage = () => {
             {loading ? (
               <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
             ) : (
-              "Send Reset Link"
+              token ? "Save New Password" : "Send Reset Link"
             )}
           </button>
-        </form>
+        </form>}
 
         {/* Redirect back to Login */}
         <p className="text-center text-xs text-zinc-500 mt-8">
-          Remember your password?{" "}
+          {token && !complete && <a href="/forgot-password" className="mr-4 text-white">Request a new link</a>}
           <Link
             to="/login"
             className="text-white hover:text-yellow-400 font-semibold transition duration-200"

@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import Lenis from "lenis";
 import Loader from "./components/Loader";
 import ProfileCompletionModal from "./components/ProfileCompletionModal";
@@ -39,6 +39,7 @@ const getActivityFromPath = (pathname) => {
 const App = () => {
   const location = useLocation();
   const { isAuthenticated, user } = useAuth();
+  const isAuthPage = /^\/(login|signup)\/*$/i.test(location.pathname);
   const isAdminRoute = location.pathname.startsWith("/admin");
 
   useEffect(() => {
@@ -58,7 +59,18 @@ const App = () => {
 
   return (
     <Suspense fallback={<Loader />}>
-      {!isAdminRoute && <Nav />}
+      {isAuthPage && (
+        <nav aria-label="Account navigation" className="fixed inset-x-0 top-0 z-50 flex items-center justify-between px-6 py-2">
+          <img src="/assets/movigenix-m-logo.png" alt="MoviGenix" className="h-10 w-auto md:h-13" />
+          <Link
+            to={{ pathname: "/login", search: location.search }}
+            className="gradient-btn inline-block rounded-lg px-4 py-2 text-xs font-bold text-white"
+          >
+            Sign In
+          </Link>
+        </nav>
+      )}
+      {!isAdminRoute && !isAuthPage && <Nav />}
       <main id="main-content" className="min-h-screen bg-black">
         <Approute />
       </main>

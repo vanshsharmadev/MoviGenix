@@ -1,5 +1,5 @@
 import React from "react";
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import Loader from "./Loader";
 
@@ -7,14 +7,19 @@ import Loader from "./Loader";
  * Route protector for pages that require Administrator access
  */
 const AdminRoute = ({ children }) => {
-  const { user, isAuthenticated, loading } = useAuth();
+  const location = useLocation();
+  const { isAdmin, isAuthenticated, loading } = useAuth();
 
   if (loading) {
     return <Loader />;
   }
 
+  if (!isAuthenticated) {
+    return <Navigate to={"/admin/login?" + new URLSearchParams({ redirect: location.pathname + location.search })} replace />;
+  }
+
   // Redirect to home if not logged in or role is not admin
-  if (!isAuthenticated || user?.role !== "admin") {
+  if (!isAdmin) {
     return <Navigate to="/" replace />;
   }
 

@@ -173,7 +173,7 @@ const ProfilePage = () => {
       setLoading(true);
       await updateProfile({
         dob,
-        confirmPassword: user?.googleId ? undefined : confirmPassword,
+        confirmPassword: user?.googleId || user?.phone ? undefined : confirmPassword,
       });
       setSuccessMsg("Date of Birth updated successfully.");
       setIsEditingDob(false);
@@ -305,7 +305,7 @@ const ProfilePage = () => {
           <div className="text-center md:text-left flex-1 min-w-0">
             <span className="text-xs uppercase text-zinc-500 font-bold tracking-wider">Premium Member</span>
             <h1 className="text-3xl sm:text-4xl font-extrabold truncate mt-1">{user?.name}</h1>
-            <p className="text-zinc-400 text-sm mt-0.5">{user?.email}</p>
+            <p className="text-zinc-400 text-sm mt-0.5">{user?.phone || user?.email}</p>
           </div>
           <button
             onClick={handleLogout}
@@ -405,14 +405,14 @@ const ProfilePage = () => {
                   />
                 </div>
 
-                {/* Email (Read Only) */}
+                {/* Sign-in identifier */}
                 <div>
                   <label className="block text-xs text-zinc-400 font-bold uppercase tracking-wider mb-2">
-                    Email Address
+                    {user?.phone ? "Phone number" : "Email address"}
                   </label>
                   <input
-                    type="email"
-                    value={user?.email}
+                    type={user?.phone ? "tel" : "email"}
+                    value={user?.phone || user?.email || ""}
                     className="w-full px-4 py-3 rounded-xl bg-zinc-900/20 border border-white/5 text-zinc-500 text-sm outline-none cursor-not-allowed"
                     readOnly
                   />
@@ -641,7 +641,7 @@ const ProfilePage = () => {
                       />
                     </div>
 
-                    {!user?.googleId && (
+                    {!user?.googleId && !user?.phone && (
                       <div className="relative">
                         <label htmlFor="confirm-pass" className="block text-xxs text-zinc-400 mb-1 uppercase tracking-wider pl-1 font-semibold">
                           Confirm Password

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Helmet } from "react-helmet-async";
@@ -8,12 +8,28 @@ import "swiper/css/navigation";
 import "swiper/css/pagination";
 import { Autoplay, Navigation, Pagination } from "swiper/modules";
 import { useAuth } from "../context/AuthContext";
-import { isUpcomingContent, formatReleaseDate, getCountdownLabel } from "../utils/releaseUtils";
+import { isUpcomingContent, formatReleaseDate } from "../utils/releaseUtils";
 
 const HeroSlider = ({ items = [], type = "movie" }) => {
   const [expandedMovie, setExpandedMovie] = useState(null);
   const { user, toggleWatchlist, toggleNotifyMe, isNotifiedFor } = useAuth();
   const navigate = useNavigate();
+  const [swiper, setSwiper] = useState(null);
+  const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const hasMultipleSlides = items?.length > 1;
+
+  useEffect(() => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = event => setPaused(event.matches);
+    motion.addEventListener("change", update);
+    return () => motion.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (!swiper || swiper.destroyed) return;
+    if (paused || !hasMultipleSlides) swiper.autoplay.stop();
+    else if (!swiper.autoplay.running) swiper.autoplay.start();
+  }, [swiper, paused, hasMultipleSlides]);
 
   if (!items || items.length === 0) return null;
 
@@ -77,6 +93,7 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
         </Helmet>
       )}
       <Swiper
+        onSwiper={setSwiper}
         autoplay={{ delay: 8000, disableOnInteraction: false }}
         pagination={{ clickable: true }}
         modules={[Autoplay, Navigation, Pagination]}
@@ -84,7 +101,7 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
       >
         {heroItems.map((item, index) => {
           const title = item.title || item.name || "Untitled";
-          const rating = item.vote_average ? item.vote_average.toFixed(1) : "N/A";
+          const rating = item.vote_average > 0 ? item.vote_average.toFixed(1) : null;
           const backdropUrl = item.backdrop_path
             ? `https://image.tmdb.org/t/p/w780${item.backdrop_path}`
             : `https://image.tmdb.org/t/p/w780${item.poster_path}`;
@@ -114,41 +131,26 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
                 {/* Bottom Blur Vignette for seamless transition */}
                 <div className="absolute bottom-0 left-0 right-0 h-44 bg-gradient-to-t from-black via-black/90 to-transparent backdrop-blur-[1.5px] pointer-events-none z-10"></div>
 
-                {/* Upcoming ribbon badge on hero image */}
-                {upcoming && (
-                  <div className="absolute top-6 right-6 z-20 flex flex-col items-end gap-1">
-                    <span className="bg-violet-600 text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-widest shadow-lg">
-                      Coming Soon
-                    </span>
-                    <span className="bg-black/60 backdrop-blur-sm text-violet-300 text-[11px] font-medium px-2.5 py-0.5 rounded-full">
-                      {getCountdownLabel(item)}
-                    </span>
-                  </div>
-                )}
-
                 {/* ===== DESKTOP Content (left-aligned, hidden on mobile) ===== */}
                 <div className="absolute bottom-16 lg:bottom-24 left-6 lg:left-12 max-w-2xl z-10 px-4 lg:px-0 hidden lg:block">
                   {/* Rating & Release Year */}
                   <div className="flex items-center gap-3 mb-3">
-                    <span className="flex items-center gap-1 bg-yellow-400 text-black text-xs font-bold px-2 py-0.5 rounded">
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5">
-                        <path d="M12.0006 18.26L4.94715 22.2082L6.52248 14.2799L0.587891 8.7918L8.61493 7.84006L12.0006 0.5L15.3862 7.84006L23.4132 8.7918L17.4787 14.2799L19.054 22.2082L12.0006 18.26Z"></path>
-                      </svg>
-                      {rating}
-                    </span>
+                    {rating && (
+                      <span className="flex items-center gap-1 bg-yellow-400 text-black text-xs font-bold px-2 py-0.5 rounded">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5">
+                          <path d="M12.0006 18.26L4.94715 22.2082L6.52248 14.2799L0.587891 8.7918L8.61493 7.84006L12.0006 0.5L15.3862 7.84006L23.4132 8.7918L17.4787 14.2799L19.054 22.2082L12.0006 18.26Z"></path>
+                        </svg>
+                        {rating}
+                      </span>
+                    )}
                     {releaseDateStr && (
                       <span className="text-gray-300 text-sm font-medium">
-                        {upcoming ? formatReleaseDate(releaseDateStr) : releaseDateStr.slice(0, 4)}
+                        {upcoming ? `Releases ${formatReleaseDate(releaseDateStr)}` : releaseDateStr.slice(0, 4)}
                       </span>
                     )}
                     <span className="text-gray-400 text-xs uppercase border border-gray-500 px-1.5 py-0.25 rounded">
                       {type === "movie" ? "Movie" : type === "cartoon" ? "Cartoon" : type === "tv" ? "TV Show" : type === "web-series" ? "Web Series" : "Anime"}
                     </span>
-                    {upcoming && (
-                      <span className="text-violet-400 text-xs border border-violet-500/50 px-1.5 py-0.25 rounded bg-violet-500/10">
-                        Upcoming
-                      </span>
-                    )}
                   </div>
 
                   {/* Logo / Title */}
@@ -235,6 +237,7 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
                       <>
                         <Link
                           to={`/${type}/${generateSlug(item.title || item.name, item.id)}`}
+                          state={{ autoplay: true }}
                           aria-label={`Watch ${title} now`}
                           className="cursor-pointer flex items-center gap-2 bg-[#ffc600] hover:bg-[#e0af00] text-black px-6 py-3 font-bold rounded-xl transition duration-200 active:scale-95 shadow-lg font-[Inter]"
                         >
@@ -264,15 +267,17 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
                 <div className="absolute bottom-28 left-0 right-0 z-10 px-6 flex flex-col items-center text-center lg:hidden">
                   {/* Rating & Year & Type Badge */}
                   <div className="flex items-center gap-2.5 mb-3">
-                    <span className="flex items-center gap-1 bg-yellow-400 text-black text-[11px] font-bold px-2 py-0.5 rounded">
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3">
-                        <path d="M12.0006 18.26L4.94715 22.2082L6.52248 14.2799L0.587891 8.7918L8.61493 7.84006L12.0006 0.5L15.3862 7.84006L23.4132 8.7918L17.4787 14.2799L19.054 22.2082L12.0006 18.26Z"></path>
-                      </svg>
-                      {rating}
-                    </span>
+                    {rating && (
+                      <span className="flex items-center gap-1 bg-yellow-400 text-black text-[11px] font-bold px-2 py-0.5 rounded">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3">
+                          <path d="M12.0006 18.26L4.94715 22.2082L6.52248 14.2799L0.587891 8.7918L8.61493 7.84006L12.0006 0.5L15.3862 7.84006L23.4132 8.7918L17.4787 14.2799L19.054 22.2082L12.0006 18.26Z"></path>
+                        </svg>
+                        {rating}
+                      </span>
+                    )}
                     {releaseDateStr && (
                       <span className="text-gray-300 text-xs font-medium">
-                        {upcoming ? formatReleaseDate(releaseDateStr) : releaseDateStr.slice(0, 4)}
+                        {upcoming ? `Releases ${formatReleaseDate(releaseDateStr)}` : releaseDateStr.slice(0, 4)}
                       </span>
                     )}
                     <span className="text-gray-400 text-[10px] uppercase border border-gray-500 px-1.5 py-0.5 rounded">
@@ -347,6 +352,7 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
                     ) : (
                       <Link
                         to={`/${type}/${generateSlug(item.title || item.name, item.id)}`}
+                        state={{ autoplay: true }}
                         className="flex items-center gap-2 bg-[#ffc600] hover:bg-[#e0af00] text-black px-8 py-3.5 font-bold rounded-full transition duration-200 active:scale-95 shadow-xl font-[Inter] text-sm"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
@@ -377,6 +383,18 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
           );
         })}
       </Swiper>
+
+      {hasMultipleSlides && (
+        <button
+          type="button"
+          aria-label={paused ? "Resume slideshow" : "Pause slideshow"}
+          title={paused ? "Resume slideshow" : "Pause slideshow"}
+          onClick={() => setPaused(value => !value)}
+          className="absolute top-20 right-5 lg:top-auto lg:bottom-28 lg:right-12 z-20 grid size-11 place-items-center rounded-full border border-white/30 bg-black/70 text-white hover:bg-black focus-visible:outline-2 focus-visible:outline-yellow-400"
+        >
+          <i aria-hidden="true" className={paused ? "ri-play-fill" : "ri-pause-line"} />
+        </button>
+      )}
 
       {/* Bottom gradient fade for smooth transition to content below */}
       <div className="absolute bottom-0 left-0 right-0 h-32 md:h-40 bg-gradient-to-t from-black via-black/80 to-transparent z-10 pointer-events-none"></div>

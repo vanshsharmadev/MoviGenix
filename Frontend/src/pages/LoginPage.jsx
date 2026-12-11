@@ -1,118 +1,215 @@
-import React, { useState, useEffect } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { GoogleLogin } from "@react-oauth/google";
 import { useAuth } from "../context/AuthContext";
-import { getPopularMovies } from "../services/api";
+import {
+  authClient,
+  getPopularMovies,
+  loginUser,
+} from "../services/api";
+
+import {
+  getCountries,
+  getCountryCallingCode,
+  parsePhoneNumberFromString,
+} from "libphonenumber-js/min";
+
+const regionNames = new Intl.DisplayNames(["en"], {
+  type: "region",
+});
+
+const countries = getCountries().sort((a, b) =>
+  regionNames.of(a).localeCompare(regionNames.of(b))
+);
+
+function countryFlag(region) {
+  return String.fromCodePoint(
+    ...Array.from(
+      region,
+      (letter) => 0x1f1e6 + letter.charCodeAt(0) - 65
+    )
+  );
+}
+
+const field =
+  "mt-1 w-full rounded-xl border border-white/15 bg-zinc-900 px-4 py-3 text-white";
 
 const LoginPage = () => {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { login, googleLogin } = useAuth();
+  const { verifyPhone, googleLogin } = useAuth();
 
-  const queryParams = new URLSearchParams(location.search);
-  const redirectUrl = queryParams.get("redirect") || "/";
-  const hasRedirect = !!queryParams.get("redirect");
+  const [legacy, setLegacy] = useState(false);
+  const [ticket, setTicket] = useState("");
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
-  const [successMsg, setSuccessMsg] = useState("");
-  const [errors, setErrors] = useState({});
-  
-  // Background posters state
+  const [country, setCountry] = useState(() => {
+    const saved = localStorage.getItem(
+      "movigenix_phone_country"
+    );
+
+    return countries.includes(saved) ? saved : "IN";
+  });
+
+  const [phone, setPhone] = useState("");
+  const [challengeId, setChallengeId] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(Date.now);
   const [posters, setPosters] = useState([]);
 
+  const waiting = Math.max(
+    0,
+    Math.ceil((resendAt - now) / 1000)
+  );
+
+  // OTP resend countdown
   useEffect(() => {
-    // Fetch popular movie poster paths for the dynamic background collage
+    if (!resendAt) return;
+
+    const timer = setInterval(() => {
+      setNow(Date.now());
+
+      if (Date.now() >= resendAt) {
+        setResendAt(0);
+      }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [resendAt]);
+
+  // Fetch background movie posters
+  useEffect(() => {
     const fetchBackgroundPosters = async () => {
       try {
         const movies = await getPopularMovies();
+
         if (movies && movies.length > 0) {
-          // Get up to 18 poster images
           const posterPaths = movies
             .slice(0, 18)
             .map((m) => m.poster_path)
             .filter(Boolean);
+
           setPosters(posterPaths);
         }
       } catch (err) {
-        console.error("Failed to fetch backdrop posters:", err);
+        console.error(
+          "Failed to fetch backdrop posters:",
+          err
+        );
       }
     };
+
     fetchBackgroundPosters();
   }, []);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setErrorMsg("");
-    setSuccessMsg("");
-    setErrors({});
+  const parsedPhone = parsePhoneNumberFromString(phone, {
+    defaultCountry: country,
+    extract: false,
+  });
 
-    const trimmedEmail = email.trim();
+  const details = {
+    phone: parsedPhone?.number,
+    ...(ticket && { ticket }),
+  };
 
-    const newErrors = {};
-    if (!trimmedEmail) {
-      newErrors.email = "Email is required.";
-    } else {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/i;
-      if (!emailRegex.test(trimmedEmail)) {
-        newErrors.email = "Please enter a valid email address.";
-      }
+  // Send SMS verification code
+  async function sendCode() {
+    if (!parsedPhone?.isPossible()) {
+      throw new Error(
+        "Enter a valid mobile number for the selected country."
+      );
     }
 
-    if (!password) {
-      newErrors.password = "Password is required.";
-    }
+    const { data } = await authClient.post(
+      "/phone/request",
+      details
+    );
 
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      return;
-    }
+    setChallengeId(data.challengeId);
+    setCode("");
+    setNow(Date.now());
+    setResendAt(Date.now() + 60000);
+  }
+
+  // Handle asynchronous authentication actions
+  async function run(action) {
+    setBusy(true);
+    setError("");
 
     try {
-      setLoading(true);
-      await login(trimmedEmail, password, rememberMe);
-      navigate(redirectUrl);
+      await action();
     } catch (err) {
-      const errMsg = err.message || "Invalid credentials.";
-      setErrorMsg(errMsg);
-      
-      const lowerMsg = errMsg.toLowerCase();
-      if (lowerMsg.includes("email") || lowerMsg.includes("password") || lowerMsg.includes("credential") || lowerMsg.includes("invalid")) {
-        setErrors({
-          email: lowerMsg.includes("email") || lowerMsg.includes("credential") || lowerMsg.includes("invalid") ? errMsg : "",
-          password: lowerMsg.includes("password") || lowerMsg.includes("credential") || lowerMsg.includes("invalid") ? errMsg : ""
+      const retryAt = err.response?.data?.retryAt;
+
+      if (
+        err.response?.status === 429 &&
+        Number.isFinite(retryAt)
+      ) {
+        setNow(Date.now());
+        setResendAt(retryAt);
+
+        const time = new Date(retryAt).toLocaleTimeString(
+          [],
+          {
+            hour: "numeric",
+            minute: "2-digit",
+          }
+        );
+
+        setError(
+          `Hourly SMS request limit reached. You can request another code at ${time}.`
+        );
+
+        return;
+      }
+
+      setError(
+        err.response?.data?.error ||
+          err.message ||
+          "Please try again."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Handle form submission
+  function submit(event) {
+    event.preventDefault();
+
+    const form = new FormData(event.currentTarget);
+
+    run(async () => {
+      if (legacy) {
+        const data = await loginUser({
+          email: form.get("email").trim(),
+          password: form.get("password"),
+        });
+
+        setTicket(data.migrationTicket);
+        setLegacy(false);
+      } else if (!challengeId) {
+        await sendCode();
+      } else {
+        await verifyPhone({
+          ...details,
+          challengeId,
+          code,
         });
       }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleGoogleSuccess = async (credentialResponse) => {
-    setErrorMsg("");
-    setSuccessMsg("");
-    
-    try {
-      setLoading(true);
-      await googleLogin(credentialResponse.credential);
-      navigate(redirectUrl);
-    } catch (err) {
-      setErrorMsg(err.message || "Google authentication failed.");
-      setLoading(false);
-    }
-  };
+    });
+  }
 
   return (
     <div className="relative min-h-screen w-full flex items-center justify-center bg-black overflow-hidden font-[Inter]">
       {/* Dynamic Background Poster Collage */}
       <div className="absolute inset-0 grid grid-cols-3 sm:grid-cols-6 gap-2 p-2 opacity-15 scale-105 pointer-events-none select-none blur-[2px]">
         {posters.map((path, index) => (
-          <div key={index} className="aspect-[2/3] rounded-lg overflow-hidden bg-zinc-900/40">
+          <div
+            key={index}
+            className="aspect-[2/3] rounded-lg overflow-hidden bg-zinc-900/40"
+          >
             <img
               src={`https://image.tmdb.org/t/p/w300${path}`}
               alt=""
@@ -126,207 +223,264 @@ const LoginPage = () => {
       </div>
 
       {/* Cinematic Gradient Overlays */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-black/60 pointer-events-none"></div>
-      <div className="absolute inset-0 bg-radial-gradient from-transparent to-black pointer-events-none"></div>
+      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-black/60 pointer-events-none" />
 
-      {/* Floating Blobs (Aesthetic Accent) */}
-      <div className="absolute top-1/4 left-1/4 w-72 h-72 rounded-full bg-blue-600/10 blur-[100px] pointer-events-none"></div>
-      <div className="absolute bottom-1/4 right-1/4 w-72 h-72 rounded-full bg-pink-600/10 blur-[100px] pointer-events-none"></div>
+      <div className="absolute inset-0 bg-radial-gradient from-transparent to-black pointer-events-none" />
+
+      {/* Floating Blobs */}
+      <div className="absolute top-1/4 left-1/4 w-72 h-72 rounded-full bg-blue-600/10 blur-[100px] pointer-events-none" />
+
+      <div className="absolute bottom-1/4 right-1/4 w-72 h-72 rounded-full bg-pink-600/10 blur-[100px] pointer-events-none" />
 
       {/* Glassmorphism Auth Card */}
       <div className="relative z-10 w-full max-w-md mx-4 p-8 sm:p-10 rounded-2xl bg-zinc-950/60 border border-white/10 backdrop-blur-xl shadow-2xl transition-all duration-300">
-        
-        {/* Logo and Headings */}
-        <div className="text-center mb-8">
-          <Link to="/">
-            <img
-              src="/assets/movigenix-m-logo.png"
-              alt="Logo"
-              className="h-12 w-12 mx-auto mb-4 cursor-pointer object-contain"
-            />
-          </Link>
-          {hasRedirect ? (
+        {/* Heading */}
+        <h1 className="mb-3 text-2xl font-bold text-white">
+          {legacy
+            ? "Link your existing account"
+            : ticket
+            ? "Verify your phone number"
+            : "Continue with your phone"}
+        </h1>
+
+        {/* Description */}
+        <p className="mb-5 text-sm text-zinc-400">
+          {legacy
+            ? "Sign in once with your old password to keep your watchlist and history."
+            : challengeId
+            ? `Enter the six-digit code sent to ${parsedPhone?.formatInternational()}. It expires in five minutes.`
+            : ticket
+            ? "Link a mobile number for future sign-ins."
+            : "Sign in or create an account with an SMS code."}
+        </p>
+
+        {/* Authentication Form */}
+        <form
+          onSubmit={submit}
+          className="space-y-4 text-sm text-white"
+        >
+          {legacy ? (
             <>
-              <p className="text-sm text-zinc-300 font-medium mb-4 animate-fade-in">
-                Please sign in to continue watching.
-              </p>
-              <div className="flex bg-zinc-900/80 p-1 rounded-xl border border-white/5 mb-6">
-                <button
-                  type="button"
-                  className="flex-1 py-2 rounded-lg bg-zinc-800 border border-white/5 text-white font-semibold text-xs shadow-md transition duration-200 cursor-default"
-                >
-                  Sign In
-                </button>
-                <Link
-                  to={`/signup?redirect=${encodeURIComponent(redirectUrl)}`}
-                  className="flex-1 py-2 rounded-lg text-zinc-400 font-semibold text-xs hover:text-white transition duration-200 flex items-center justify-center"
-                >
-                  Create Account
-                </Link>
-              </div>
+              {/* Email Input */}
+              <label className="block">
+                Email
+
+                <input
+                  className={field}
+                  type="email"
+                  name="email"
+                  required
+                  autoComplete="username"
+                />
+              </label>
+
+              {/* Password Input */}
+              <label className="block">
+                Password
+
+                <input
+                  className={field}
+                  type="password"
+                  name="password"
+                  required
+                  autoComplete="current-password"
+                />
+              </label>
+
+              <Link
+                className="inline-block underline"
+                to="/forgot-password"
+              >
+                Forgot password?
+              </Link>
             </>
-          ) : (
-            <>
-              <h2 className="text-2xl font-bold font-['ROSSTEN'] tracking-wider text-white">
-                WELCOME BACK
-              </h2>
-              <p className="text-xs text-zinc-400 mt-1">
-                Access your custom recommendations and watchlist.
-              </p>
-            </>
-          )}
-        </div>
+          ) : challengeId ? (
+            /* OTP Input */
+            <label className="block">
+              SMS code
 
-        {/* Message banners */}
-        {errorMsg && (
-          <div className="mb-5 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs text-center animate-fade-in">
-            {errorMsg}
-          </div>
-        )}
-
-        {successMsg && (
-          <div className="mb-5 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs text-center animate-fade-in">
-            {successMsg}
-          </div>
-        )}
-
-        {/* Login Form */}
-        <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-          {/* Email input */}
-          <div className="relative">
-            <input
-              type="email"
-              id="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                if (errors.email) setErrors(prev => ({ ...prev, email: "" }));
-              }}
-              className={`w-full px-4 py-3 rounded-xl bg-zinc-900/60 border text-white text-sm placeholder-zinc-500 outline-none transition duration-200 ${
-                errors.email ? "border-red-500 focus:border-red-500" : "border-white/5 focus:border-blue-500"
-              }`}
-              placeholder="Email Address"
-            />
-            {errors.email && (
-              <p className="text-red-400 text-xs mt-1 pl-1 text-left">{errors.email}</p>
-            )}
-          </div>
-
-          {/* Password input */}
-          <div className="relative">
-            <input
-              type={showPassword ? "text" : "password"}
-              id="password"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                if (errors.password) setErrors(prev => ({ ...prev, password: "" }));
-              }}
-              className={`w-full px-4 py-3 pr-12 rounded-xl bg-zinc-900/60 border text-white text-sm placeholder-zinc-500 outline-none transition duration-200 ${
-                errors.password ? "border-red-500 focus:border-red-500" : "border-white/5 focus:border-blue-500"
-              }`}
-              placeholder="Password"
-            />
-            {/* Show/Hide password toggle */}
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer transition-colors"
-            >
-              {showPassword ? (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  className="w-5 h-5"
-                >
-                  <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
-                </svg>
-              ) : (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  className="w-5 h-5"
-                >
-                  <path d="M12 6.5c2.76 0 5 2.24 5 5 0 .51-.1 1-.24 1.46l3.27 3.27c1.75-2.02 2.8-4.57 2.97-7.23-1.73-4.39-6-7.5-11-7.5-2.08 0-4.06.54-5.8 1.49l2.34 2.34c1.07-.36 2.2-.56 3.46-.56zm-8.13-2.6L2.39 5.38l3.41 3.41C4.19 10.15 3.12 12.33 3 14.5c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l2.84 2.84 1.41-1.41L3.87 3.9zm5.33 5.33l2.83 2.83c-.02.15-.03.31-.03.47 0 1.66-1.34 3-3 3-.16 0-.32-.01-.47-.03L8.7 12.7c-.36-1.07-.16-2.2.5-2.83zm2.8 1.41L12 12c0-.03.01-.06.01-.09l-.01.09z"/>
-                </svg>
-              )}
-            </button>
-            {errors.password && (
-              <p className="text-red-400 text-xs mt-1 pl-1 text-left">{errors.password}</p>
-            )}
-          </div>
-
-          {/* Remember me & Forgot Password */}
-          <div className="flex items-center justify-between text-xs text-zinc-400">
-            <label className="flex items-center gap-2 cursor-pointer select-none">
               <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="w-4 h-4 rounded bg-zinc-900 border-white/10 text-blue-600 focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                className={field}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
               />
-              Remember Me
             </label>
-            <Link
-              to="/forgot-password"
-              className="hover:text-white transition duration-200 cursor-pointer"
-            >
-              Forgot Password?
-            </Link>
-          </div>
+          ) : (
+            /* Mobile Number Input */
+            <div>
+              <label
+                htmlFor="mobile-number"
+                className="block"
+              >
+                Mobile number
+              </label>
+
+              <div className="mt-1 flex items-center rounded-xl border border-white/15 bg-zinc-900 focus-within:border-blue-500">
+                {/* Country Selector */}
+                <div className="relative shrink-0 border-r border-white/15 px-3 py-3">
+                  <span aria-hidden="true">
+                    {countryFlag(country)} +
+                    {getCountryCallingCode(country)} ▾
+                  </span>
+
+                  <select
+                    aria-label="Country or region"
+                    className="absolute inset-0 w-full cursor-pointer opacity-0"
+                    value={country}
+                    disabled={busy}
+                    onChange={(e) => {
+                      setCountry(e.target.value);
+
+                      localStorage.setItem(
+                        "movigenix_phone_country",
+                        e.target.value
+                      );
+
+                      setError("");
+                    }}
+                  >
+                    {countries.map((region) => (
+                      <option
+                        key={region}
+                        value={region}
+                        className="bg-zinc-900 text-white"
+                      >
+                        {regionNames.of(region)} (+
+                        {getCountryCallingCode(region)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Phone Input */}
+                <input
+                  id="mobile-number"
+                  className="min-w-0 flex-1 bg-transparent px-3 py-3 outline-none"
+                  type="tel"
+                  autoComplete="tel-national"
+                  required
+                  disabled={busy}
+                  placeholder="Enter mobile number"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Error Message */}
+          {error && (
+            <p role="alert" className="text-red-400">
+              {error}
+            </p>
+          )}
 
           {/* Submit Button */}
           <button
-            type="submit"
-            disabled={loading}
-            className="gradient-btn w-full max-w-[360px] h-10 mx-auto rounded-xl text-white font-semibold text-sm cursor-pointer shadow-lg hover:shadow-blue-500/20 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-50"
+            disabled={
+              busy ||
+              (!legacy && !challengeId && waiting > 0)
+            }
+            className="gradient-btn w-full rounded-xl py-3 font-semibold disabled:opacity-50"
           >
-            {loading ? (
-              <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-            ) : (
-              "Sign In"
-            )}
+            {busy
+              ? "Please wait…"
+              : legacy
+              ? "Continue"
+              : challengeId
+              ? "Verify code"
+              : waiting
+              ? `Retry in ${waiting}s`
+              : "Send SMS code"}
           </button>
         </form>
 
-        {/* Divider */}
-        <div className="relative my-6 flex items-center justify-center">
-          <div className="absolute inset-0 w-full border-t border-white/5"></div>
-          <span className="relative z-10 px-3 bg-zinc-950/80 text-xxs text-zinc-500 uppercase tracking-widest">
-            OR CONTINUE WITH
-          </span>
-        </div>
+        {/* Resend OTP & Change Number */}
+        {challengeId && (
+          <div className="mt-4 flex justify-between text-sm text-white">
+            <button
+              disabled={busy || waiting > 0}
+              onClick={() => run(sendCode)}
+            >
+              {waiting
+                ? `Resend in ${waiting}s`
+                : "Resend code"}
+            </button>
 
-        {/* Google Authentication Component */}
-        <div className="flex justify-center w-full">
-          <div className="w-full max-w-[360px] h-10 rounded-xl overflow-hidden flex justify-center items-center">
-            <GoogleLogin
-              onSuccess={handleGoogleSuccess}
-              onError={() => setErrorMsg("Google Sign-In failed. Please try again.")}
-              theme="dark"
-              shape="rectangular"
-              size="large"
-              width="360"
-              text="signin_with"
-              logo_alignment="left"
-              locale="en"
-            />
+            <button
+              disabled={busy}
+              onClick={() => {
+                setChallengeId("");
+                setCode("");
+                setError("");
+              }}
+            >
+              Change number
+            </button>
           </div>
-        </div>
+        )}
 
-        {/* Signup Redirect */}
-        <p className="text-center text-xs text-zinc-500 mt-8">
-          New to Movigenix?{" "}
-          <Link
-            to={hasRedirect ? `/signup?redirect=${encodeURIComponent(redirectUrl)}` : "/signup"}
-            className="text-white hover:text-yellow-400 font-semibold transition duration-200"
+        {!ticket && !challengeId && (
+          <>
+            {/* Legacy Account Login */}
+            <button
+              disabled={busy}
+              className="my-5 block w-full text-sm text-zinc-300 underline"
+              onClick={() => {
+                setLegacy(!legacy);
+                setError("");
+              }}
+            >
+              {legacy
+                ? "Use phone sign-in"
+                : "Already have an email/password account? Link it first"}
+            </button>
+
+            {/* Updated Google Sign-In Button */}
+            <div className="mt-4 flex w-full items-center justify-center">
+              <GoogleLogin
+                theme="outline"
+                size="large"
+                shape="pill"
+                text="signin_with"
+                logo_alignment="left"
+                width="359"
+                onSuccess={({ credential }) =>
+                  run(async () => {
+                    await googleLogin(credential);
+                  })
+                }
+                onError={() =>
+                  setError(
+                    "Google Sign-In failed. Try again."
+                  )
+                }
+              />
+            </div>
+          </>
+        )}
+
+        {/* Restart Account Linking */}
+        {ticket && (
+          <button
+            disabled={busy}
+            className="mt-4 text-sm text-zinc-400 underline"
+            onClick={() => {
+              setTicket("");
+              setLegacy(true);
+              setChallengeId("");
+              setCode("");
+              setError("");
+            }}
           >
-            Sign up now
-          </Link>
-        </p>
-
+            Restart account linking
+          </button>
+        )}
       </div>
     </div>
   );

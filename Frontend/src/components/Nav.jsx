@@ -7,7 +7,7 @@ const Nav = () => {
   const navRef = useRef(null);
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
-  const { user, logout, contentPreferences } = useAuth();
+  const { user, logout, contentPreferences, isAdmin } = useAuth();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const showAnime = contentPreferences?.showAnime ?? true;
 
@@ -51,7 +51,7 @@ const Nav = () => {
   ].filter(Boolean);
 
   if (user) {
-    if (user.role === "admin") {
+    if (isAdmin) {
       menuItems.push({
         label: "Admin Dashboard",
         link: "/admin"
@@ -113,7 +113,7 @@ const Nav = () => {
           <Link to="/tv" className="hover:text-yellow-400 transition-colors duration-200">TV Shows</Link>
           <Link to="/cartoon" className="hover:text-yellow-400 transition-colors duration-200">Cartoons</Link>
           {showAnime && <Link to="/anime" className="hover:text-yellow-400 transition-colors duration-200">Anime</Link>}
-          {user && user.role === "admin" && (
+          {isAdmin && (
             <Link to="/admin" className="text-yellow-400 hover:text-white font-bold transition-colors duration-200 flex items-center gap-1">
               <i className="ri-shield-user-line text-sm"></i>
               <span>Dashboard</span>
@@ -181,7 +181,7 @@ const Nav = () => {
                       <p className="text-xs font-bold text-white truncate">{user.name}</p>
                       <p className="text-[10px] text-zinc-500 truncate">{user.email}</p>
                     </div>
-                    {user && user.role === "admin" && (
+                    {isAdmin && (
                       <Link
                         to="/admin"
                         onClick={() => setDropdownOpen(false)}

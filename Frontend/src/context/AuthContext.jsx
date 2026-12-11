@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 import {
-  signupUser,
-  loginUser,
+  clearApiCache,
   googleLoginUser,
   logoutUser,
   getUserProfile,
@@ -125,38 +124,18 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
-  const login = async (email, password, rememberMe) => {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await loginUser({ email, password, rememberMe });
-      if (data.token) localStorage.setItem("authToken", data.token);
-      setUser(data.user);
-      return data.user;
-    } catch (err) {
-      const errMsg = err.response?.data?.error || "Invalid credentials. Please try again.";
-      setError(errMsg);
-      throw new Error(errMsg);
-    } finally {
-      setLoading(false);
-    }
+  const adminLogin = async (email, password) => {
+    const { data } = await authClient.post("/admin/login", { email, password });
+    clearApiCache();
+    localStorage.setItem("authToken", data.token);
+    setUser(data.user);
   };
 
-  const signup = async (name, email, password, confirmPassword, dob) => {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await signupUser({ name, email, password, confirmPassword, dob });
-      if (data.token) localStorage.setItem("authToken", data.token);
-      setUser(data.user);
-      return data.user;
-    } catch (err) {
-      const errMsg = err.response?.data?.error || "Registration failed. Please try again.";
-      setError(errMsg);
-      throw new Error(errMsg);
-    } finally {
-      setLoading(false);
-    }
+  const verifyPhone = async (details) => {
+    const { data } = await authClient.post("/phone/verify", details);
+    localStorage.setItem("authToken", data.token);
+    setUser(data.user);
+    return data.user;
   };
 
   const googleLogin = async (credential) => {
@@ -298,8 +277,8 @@ export const AuthProvider = ({ children }) => {
     user,
     loading,
     error,
-    login,
-    signup,
+    adminLogin,
+    verifyPhone,
     googleLogin,
     logout,
     updateProfile,
@@ -313,6 +292,7 @@ export const AuthProvider = ({ children }) => {
     isNotifiedFor,
     notifyMeList,
     isAuthenticated: !!user,
+    isAdmin: user?.role === "admin" || user?.role === "superadmin",
     contentPreferences,
     updateContentPreferences,
   };
