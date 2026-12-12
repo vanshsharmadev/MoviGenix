@@ -1,0 +1,26 @@
+/* The catalog covers the hero while the document scrolls naturally. */
+.catalog-landing {
+  overflow-x: clip;
+  isolation: isolate;
+}
+
+.catalog-landing > .featured-hero {
+  position: sticky;
+  top: 0;
+  z-index: 0;
+}
+
+.catalog-landing__content {
+  margin-top: -24px;
+  padding-top: 24px;
+  background: #000;
+  border-top: 1px solid #ffffff0a;
+  border-radius: 24px 24px 0 0;
+}
+
+@media (max-width: 767px) {
+  .catalog-landing__content {
+    padding-top: 16px;
+    border-radius: 20px 20px 0 0;
+  }
+}

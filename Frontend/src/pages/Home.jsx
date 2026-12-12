@@ -1,10 +1,11 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState } from "react";
+import "./Home.css";
 import Loader from "../components/Loader";
 import MediaSlider from "../components/MediaSlider";
 import HeroSlider from "../components/HeroSlider";
 import LazyMediaRow from "../components/LazyMediaRow";
 import { useAuth } from "../context/AuthContext";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   getTrendingMovies,
   getMovieTopRated,
@@ -15,7 +16,6 @@ import {
   getKoreanDramas,
   getTVTrending,
   getAwardWinning,
-  getHiddenGems,
   getEditorsPicks,
   getPersonalizedRecommendations,
   getBecauseYouWatched,
@@ -85,7 +85,7 @@ const Home = () => {
   const lastSessionItem = mergedContinue[0] || null;
 
   return (
-    <div className="bg-black min-h-screen w-full pb-20 text-white font-[Inter] overflow-x-hidden">
+    <div className="home-landing bg-black min-h-screen w-full pb-20 text-white font-[Inter]">
       <SEOHead 
         jsonLd={[generateWebsiteJsonLd(), generateOrganizationJsonLd()]}
       />
@@ -93,8 +93,19 @@ const Home = () => {
       <HeroSlider items={trending} type="movie" />
 
       {/* Content Rows */}
-      <div className="relative z-20 -mt-16 md:-mt-24 space-y-2">
+      <div className="home-catalog relative z-20 space-y-2">
         
+        <section className="home-discover" aria-labelledby="home-discover-title">
+          <div className="home-discover__heading">
+            <div><span className="home-script">Discover</span><h2 id="home-discover-title">Your next great watch.</h2></div>
+            <Link to="/search" className="home-search-link"><i className="ri-search-line" aria-hidden="true" /> Find a title <i className="ri-arrow-right-up-line" aria-hidden="true" /></Link>
+          </div>
+          <nav className="home-genres" aria-label="Browse movie genres">
+            {[{name:"Action",path:"action",icon:"ri-flashlight-line"},{name:"Comedy",path:"comedy",icon:"ri-emotion-happy-line"},{name:"Sci-fi",path:"scifi",icon:"ri-planet-line"},{name:"Crime",path:"crime",icon:"ri-fingerprint-line"}].map(genre => (
+              <Link key={genre.path} to={`/movies/${genre.path}`}><i className={genre.icon} aria-hidden="true" /><span>{genre.name}</span><i className="ri-arrow-right-up-line" aria-hidden="true" /></Link>
+            ))}
+          </nav>
+        </section>
         {/* 1. Trending Movies (Rendered immediately since data is preloaded) */}
         <MediaSlider title="Trending Movies" items={trending} type="movie" viewMoreLink="/movies/trending" />
 

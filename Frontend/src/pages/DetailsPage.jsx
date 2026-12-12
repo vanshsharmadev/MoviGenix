@@ -771,6 +771,7 @@ const DetailsPage = ({ type: propType }) => {
         </div>
       </header>
 
+      <div className="title-content-sheet">
       <nav className="title-section-nav" aria-label="Title sections">
         <a href="#title-overview">Overview <i className="ri-arrow-down-line" aria-hidden="true" /></a>
         {cast.length > 0 && <a href="#title-cast">Cast & crew</a>}
@@ -1272,6 +1273,8 @@ const DetailsPage = ({ type: propType }) => {
           <i className="ri-arrow-right-up-line" aria-hidden="true" />
         </Link>}
       </section>}
+
+      </div>
 
       {/* Premium Media Player Modal Overlay */}
       {enabled("playback") && playingVideo && (

@@ -1,3 +1,4 @@
+import "./CatalogLanding.css";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -47,7 +48,7 @@ const WebSeries = () => {
   const lastSessionItem = continueWatching[0] || null;
 
   return (
-    <div className="min-h-screen bg-black text-white pb-12 select-none font-[Inter]">
+    <div className="catalog-landing min-h-screen bg-black text-white pb-12 select-none font-[Inter]">
       <SEOHead
         title="Browse Web Series — Popular, Trending & Top Rated"
         description="Stream the best web series online. Explore trending, popular, top-rated, international, and regional web series on MoviGenix."
@@ -59,7 +60,7 @@ const WebSeries = () => {
       <HeroSlider items={heroItems.length > 0 ? heroItems : []} type="web-series" />
 
       {/* Landing View with Web Series Sections */}
-      <div className="relative z-20 -mt-16 md:-mt-24 space-y-2">
+      <div className="catalog-landing__content relative z-20 space-y-2">
         {/* Continue Watching */}
         {user && continueWatching.length > 0 && (
           <MediaSlider title="Continue Watching" items={continueWatching} type="web-series" />

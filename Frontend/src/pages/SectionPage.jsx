@@ -1,5 +1,5 @@
 import React, { useState, useEffect, Suspense, useRef } from "react";
-import { useParams, useNavigate, useLocation } from "react-router-dom";
+import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
   getPopularMovies,
@@ -61,7 +61,7 @@ import {
   getTVShowList
 } from "../services/api";
 import MovieCard from "../components/MovieCard";
-import Loader from "../components/Loader";
+import "./SectionPage.css";
 import { OrbitProgress } from "react-loading-indicators";
 import { SEOHead, generateBreadcrumbJsonLd } from "../seo";
 
@@ -180,6 +180,8 @@ const SectionPage = ({ type: propType }) => {
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
   
   // Custom Web Series filters states
   const [selectedLanguage, setSelectedLanguage] = useState("");
@@ -225,6 +227,8 @@ const SectionPage = ({ type: propType }) => {
       if (!sectionConfig) return;
       try {
         setLoading(true);
+        setError("");
+        setItems([]);
         setPage(1);
         
         let fetchedData;
@@ -266,13 +270,14 @@ const SectionPage = ({ type: propType }) => {
         setItems(unique);
       } catch (err) {
         console.error("Error fetching initial section data:", err);
+        setError("We couldn’t load this collection. Please try again.");
       } finally {
         setLoading(false);
       }
     };
 
     fetchInitialData();
-  }, [type, section, selectedGenre, selectedLanguage, selectedCountry, selectedYear, selectedRating, sectionConfig]);
+  }, [type, section, selectedGenre, selectedLanguage, selectedCountry, selectedYear, selectedRating, sectionConfig, retry]);
 
   // Load more pages
   const loadMore = async () => {
@@ -379,7 +384,7 @@ const SectionPage = ({ type: propType }) => {
   const sectionPath = `/${type}/${section}`;
 
   return (
-    <div className="min-h-screen bg-black text-white pb-20 pt-20 px-6 md:px-12 select-none font-[Inter]">
+    <div className="category-page min-h-screen text-white pb-20 font-[Inter]">
       <SEOHead
         title={sectionConfig.title}
         description={sectionConfig.desc}
@@ -392,8 +397,8 @@ const SectionPage = ({ type: propType }) => {
         ])}
       />
       {/* Header Back & Info */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 border-b border-white/10 pb-6 mb-8">
-        <div className="flex items-start gap-4">
+      <div className="category-header">
+        <div className="category-intro">
           <button
             onClick={handleBack}
             className="mt-1 p-2 rounded-full hover:bg-white/10 transition text-zinc-400 hover:text-white cursor-pointer active:scale-95 shrink-0"
@@ -409,8 +414,9 @@ const SectionPage = ({ type: propType }) => {
             </svg>
           </button>
           <div>
-            <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-white flex items-center gap-3">
-              <span className="border-l-4 border-yellow-400 pl-3">
+            <span className="category-eyebrow">MOVIGENIX COLLECTIONS</span>
+            <h1 className="category-title">
+              <span>
                 {sectionConfig.title}
               </span>
             </h1>
@@ -420,13 +426,21 @@ const SectionPage = ({ type: propType }) => {
           </div>
         </div>
 
+        <nav className="category-navigation" aria-label="Browse collections">
+          {Object.entries(SECTION_MAP[type]).map(([key, config]) => (
+            <Link key={key} to={`/${type}/${key}`} aria-current={key === section ? "page" : undefined}>
+              {config.title}
+            </Link>
+          ))}
+        </nav>
         {/* Filters and Sorting */}
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="category-filters">
           {/* Genre Filter */}
           {!sectionConfig.hideGenreFilter && (
             <div className="flex items-center gap-2">
               <span className="text-zinc-500 text-xs font-semibold uppercase tracking-wider">Genre:</span>
               <select
+                aria-label="Genre"
                 value={selectedGenre}
                 onChange={(e) => setSelectedGenre(e.target.value)}
                 className="bg-zinc-900 border border-white/10 text-white rounded-xl px-4 py-2.5 text-xs outline-none focus:border-yellow-400 focus:ring-1 focus:ring-yellow-400 transition cursor-pointer"
@@ -445,7 +459,8 @@ const SectionPage = ({ type: propType }) => {
           <div className="flex items-center gap-2">
             <span className="text-zinc-500 text-xs font-semibold uppercase tracking-wider">Sort By:</span>
             <select
-              value={sortBy}
+              aria-label="Sort loaded titles"
+                value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
               className="bg-zinc-900 border border-white/10 text-white rounded-xl px-4 py-2.5 text-xs outline-none focus:border-yellow-400 focus:ring-1 focus:ring-yellow-400 transition cursor-pointer"
             >
@@ -461,7 +476,8 @@ const SectionPage = ({ type: propType }) => {
               <div className="flex items-center gap-2">
                 <span className="text-zinc-500 text-xs font-semibold uppercase tracking-wider">Language:</span>
                 <select
-                  value={selectedLanguage}
+                  aria-label="Language"
+                value={selectedLanguage}
                   onChange={(e) => setSelectedLanguage(e.target.value)}
                   className="bg-zinc-900 border border-white/10 text-white rounded-xl px-4 py-2.5 text-xs outline-none focus:border-yellow-400 focus:ring-1 focus:ring-yellow-400 transition cursor-pointer"
                 >
@@ -479,7 +495,8 @@ const SectionPage = ({ type: propType }) => {
               <div className="flex items-center gap-2">
                 <span className="text-zinc-500 text-xs font-semibold uppercase tracking-wider">Country:</span>
                 <select
-                  value={selectedCountry}
+                  aria-label="Country"
+                value={selectedCountry}
                   onChange={(e) => setSelectedCountry(e.target.value)}
                   className="bg-zinc-900 border border-white/10 text-white rounded-xl px-4 py-2.5 text-xs outline-none focus:border-yellow-400 focus:ring-1 focus:ring-yellow-400 transition cursor-pointer"
                 >
@@ -496,12 +513,13 @@ const SectionPage = ({ type: propType }) => {
               <div className="flex items-center gap-2">
                 <span className="text-zinc-500 text-xs font-semibold uppercase tracking-wider">Year:</span>
                 <select
-                  value={selectedYear}
+                  aria-label="Year"
+                value={selectedYear}
                   onChange={(e) => setSelectedYear(e.target.value)}
                   className="bg-zinc-900 border border-white/10 text-white rounded-xl px-4 py-2.5 text-xs outline-none focus:border-yellow-400 focus:ring-1 focus:ring-yellow-400 transition cursor-pointer"
                 >
                   <option value="">All Years</option>
-                  {Array.from({ length: 20 }, (_, idx) => 2026 - idx).map((yr) => (
+                  {Array.from({ length: 20 }, (_, idx) => new Date().getFullYear() - idx).map((yr) => (
                     <option key={yr} value={yr}>
                       {yr}
                     </option>
@@ -513,7 +531,8 @@ const SectionPage = ({ type: propType }) => {
               <div className="flex items-center gap-2">
                 <span className="text-zinc-500 text-xs font-semibold uppercase tracking-wider">Rating:</span>
                 <select
-                  value={selectedRating}
+                  aria-label="Minimum rating"
+                value={selectedRating}
                   onChange={(e) => setSelectedRating(e.target.value)}
                   className="bg-zinc-900 border border-white/10 text-white rounded-xl px-4 py-2.5 text-xs outline-none focus:border-yellow-400 focus:ring-1 focus:ring-yellow-400 transition cursor-pointer"
                 >
@@ -529,18 +548,32 @@ const SectionPage = ({ type: propType }) => {
         </div>
       </div>
 
+      <div className="category-results" aria-live="polite">
+        <h2>Explore the collection</h2>
+        <span>{loading ? "Finding titles…" : `${items.length} titles loaded`} · Sort applies to loaded titles</span>
+      </div>
       {/* Grid Layout */}
       {loading ? (
-        <div className="flex justify-center items-center py-20">
-          <Loader />
+        <div className="category-grid" role="status" aria-label="Loading titles">
+          {Array.from({ length: 12 }, (_, index) => <div key={index} className="category-skeleton" />)}
+        </div>
+      ) : error ? (
+        <div className="category-empty" role="alert">
+          <h2>Something went wrong</h2><p>{error}</p>
+          <button className="category-reset" onClick={() => setRetry(value => value + 1)}>Try again</button>
         </div>
       ) : sortedItems.length === 0 ? (
         <div className="text-center py-24 text-zinc-500 text-lg">
-          No content found matching your filter criteria.
+          <h2>No titles found</h2>
+          <p>Try a different filter or explore another collection.</p>
+          <button className="category-reset" onClick={() => {
+            setSelectedGenre(""); setSelectedLanguage(""); setSelectedCountry("");
+            setSelectedYear(""); setSelectedRating("");
+          }}>Clear filters</button>
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-6">
+          <div className="category-grid">
             {sortedItems.map((item) => (
               <Suspense
                 key={item.id}

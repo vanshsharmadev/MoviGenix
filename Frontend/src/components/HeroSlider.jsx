@@ -86,7 +86,7 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
     : "";
 
   return (
-    <div className="relative w-full h-[100vh] md:h-[85vh] bg-black">
+    <div className="featured-hero relative w-full h-[100vh] md:h-[85vh] bg-black">
       {firstBackdrop && (
         <Helmet>
           <link rel="preload" as="image" href={firstBackdrop} fetchPriority="high" />
@@ -115,7 +115,7 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
               <div className="relative w-full h-full text-white">
                 {/* Backdrop Image */}
                 <img
-                  className="absolute inset-0 w-full h-full object-cover"
+                  className="featured-hero__backdrop absolute inset-0 w-full h-full object-cover"
                   src={backdropUrl}
                   alt={title}
                   loading={isFirst ? "eager" : "lazy"}
@@ -132,7 +132,7 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
                 <div className="absolute bottom-0 left-0 right-0 h-44 bg-gradient-to-t from-black via-black/90 to-transparent backdrop-blur-[1.5px] pointer-events-none z-10"></div>
 
                 {/* ===== DESKTOP Content (left-aligned, hidden on mobile) ===== */}
-                <div className="absolute bottom-16 lg:bottom-24 left-6 lg:left-12 max-w-2xl z-10 px-4 lg:px-0 hidden lg:block">
+                <div className="featured-hero__copy absolute bottom-16 lg:bottom-24 left-6 lg:left-12 max-w-2xl z-10 px-4 lg:px-0 hidden lg:block">
                   {/* Rating & Release Year */}
                   <div className="flex items-center gap-3 mb-3">
                     {rating && (
@@ -264,7 +264,7 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
                 </div>
 
                 {/* ===== MOBILE Content (centered bottom, hidden on desktop) ===== */}
-                <div className="absolute bottom-28 left-0 right-0 z-10 px-6 flex flex-col items-center text-center lg:hidden">
+                <div className="featured-hero__copy absolute bottom-28 left-0 right-0 z-10 px-6 flex flex-col items-center text-center lg:hidden">
                   {/* Rating & Year & Type Badge */}
                   <div className="flex items-center gap-2.5 mb-3">
                     {rating && (

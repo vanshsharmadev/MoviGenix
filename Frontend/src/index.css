@@ -1,4 +1,30 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "ROSSTEN", "Inter", serif;
+  --font-accent: "Abuget", cursive;
+}
+
+/* Shared typography for public pages, authentication, dialogs and admin. */
+body {
+  font-family: var(--font-sans);
+}
+
+button, input, select, textarea {
+  font-family: var(--font-sans);
+}
+
+#root :is(h1, h2, h3) {
+  font-family: var(--font-display);
+  font-weight: 400;
+}
+
+/* Script lettering is reserved for short decorative accents. */
+.font-accent {
+  font-family: var(--font-accent);
+  font-weight: 400;
+}
 .gradient-btn{
     background: linear-gradient(90deg, #217df5 40%, #E52E71 100%);
 }
@@ -8,7 +34,7 @@
     font-display: swap;
 }
 @font-face {
-    font-family: "ROSSTEN";  
+    font-family: "ROSSTEN";
     src: url('/assets/fonts/ROSSTEN.ttf');
     font-display: swap;
 }
@@ -78,4 +104,4 @@
 /* Force dark-mode scrollbars & backgrounds natively */
 html, body {
   color-scheme: dark;
-}
+}

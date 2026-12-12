@@ -1,3 +1,4 @@
+import "./CatalogLanding.css";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -48,7 +49,7 @@ const TVPage = () => {
   const lastSessionItem = continueWatching[0] || null;
 
   return (
-    <div className="min-h-screen bg-black text-white pb-12 select-none font-[Inter]">
+    <div className="catalog-landing min-h-screen bg-black text-white pb-12 select-none font-[Inter]">
       <SEOHead
         title="Browse TV Shows — Popular, Trending & Top Rated"
         description="Explore the best collection of TV series and shows online. Stream trending, top-rated, comedy, drama, and reality series on MoviGenix."
@@ -60,7 +61,7 @@ const TVPage = () => {
       <HeroSlider items={heroItems.length > 0 ? heroItems : []} type="tv" />
 
       {/* Landing View with Traditional TV Sections */}
-      <div className="relative z-20 -mt-16 md:-mt-24 space-y-2">
+      <div className="catalog-landing__content relative z-20 space-y-2">
         {/* Continue Watching (TV shows only) */}
         {user && continueWatching.length > 0 && (
           <MediaSlider title="Continue Watching" items={continueWatching} type="tv" />

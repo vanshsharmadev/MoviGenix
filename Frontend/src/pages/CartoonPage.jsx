@@ -1,3 +1,4 @@
+import "./CatalogLanding.css";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -104,7 +105,7 @@ const CartoonPage = () => {
   const lastSessionItem = continueWatching[0] || null;
 
   return (
-    <div className="min-h-screen bg-black text-white pb-12 select-none font-[Inter]">
+    <div className="catalog-landing min-h-screen bg-black text-white pb-12 select-none font-[Inter]">
       <SEOHead
         title="Browse Cartoons — Popular, Trending & Top Rated"
         description="Stream the best cartoons online. Explore trending, popular, top-rated, Hindi dubbed, and multi-audio cartoons on MoviGenix."
@@ -116,7 +117,7 @@ const CartoonPage = () => {
       <HeroSlider items={trending.length > 0 ? trending : popular} type="cartoon" />
 
       {/* Standard Landing View with Cartoon Sections */}
-      <div className="relative z-20 -mt-16 md:-mt-24 space-y-2">
+      <div className="catalog-landing__content relative z-20 space-y-2">
         {/* 1. Continue Watching (Cartoons only) */}
         {user && continueWatching.length > 0 && (
           <MediaSlider title="Continue Watching" items={continueWatching} type="cartoon" />
