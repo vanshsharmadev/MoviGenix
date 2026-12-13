@@ -299,9 +299,12 @@ function Room({ code }) {
   const refresh = async () => {
     const serial = ++seq.current;
     try {
-      const [r, h] = await Promise.all([api(base), api(base + "/messages")]);
+      const r = await api(base);
+      if (!alive.current) return;
+      setRoom((prev) => (prev && r.__v >= prev.__v ? r : prev));
+      if (serial !== seq.current) return;
+      const h = await api(base + "/messages");
       if (!alive.current || serial !== seq.current) return;
-      setRoom((prev) => (!prev || r.__v >= prev.__v ? r : prev));
       setMessages((prev) => {
         const all = new Map([...prev, ...h].map((m) => [m._id, m]));
         return [...all.values()].sort((a, b) => a._id.localeCompare(b._id));
@@ -335,6 +338,32 @@ function Room({ code }) {
     if (event.ready || event.room) refresh();
   });
   const joined = !!room;
+  const [polling, setPolling] = useState(false);
+  useEffect(() => {
+    setPolling(false);
+    if (!joined || connected) return;
+    let active = true;
+    let timer;
+    async function poll() {
+      try {
+        const snapshot = await api(base);
+        if (!active) return;
+        setRoom(current => current && snapshot.__v >= current.__v ? snapshot : current);
+        setPolling(true);
+      } catch (err) {
+        if (!active) return;
+        setPolling(false);
+        if ([401, 403, 404].includes(err.status)) {
+          setError(err.message);
+          setRoom(null);
+          return;
+        }
+      }
+      if (active) timer = setTimeout(poll, 2500);
+    }
+    poll();
+    return () => { active = false; clearTimeout(timer); };
+  }, [base, joined, connected]);
   useEffect(() => {
     if (!joined) return;
     const beat = () =>
@@ -422,7 +451,7 @@ function Room({ code }) {
         <h1>{room.name}</h1>
         <p>{room.description}</p>
         <small>
-          {connected ? "Connected" : "Disconnected · Reconnecting…"} · {room.visibility} ·{" "}
+          {connected ? "Connected" : polling ? "Connected · Periodic updates" : "Disconnected · Reconnecting…"} · {room.visibility} ·{" "}
           {room.code} · {room.members.length}/{room.capacity} participants
         </small>
         <div className="room-tools">
@@ -460,7 +489,7 @@ function Room({ code }) {
                 key={room.mediaVersion}
                 room={room}
                 host={host}
-                connected={connected}
+                connected={connected || polling}
                 act={act}
               />
             )}

@@ -12,6 +12,7 @@ for (const [key, value] of Object.entries(
   }
   sources.set(key, value);
 }
+console.info("[Watch Party] Authorized media mappings:", sources.size);
 function sourceFor(m) {
   if (!m) return null;
   return sources.get(

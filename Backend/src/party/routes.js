@@ -22,7 +22,7 @@ const actor = (req) => ({
 });
 const origins = (process.env.CORS_ORIGIN || "https://movigenix.vercel.app")
   .split(",")
-  .map((s) => s.trim());
+  .map((s) => s.trim().replace(/\/+$/, ""));
 const code = () => randomBytes(5).toString("hex").toUpperCase();
 const snapshot = (room) => {
   const { passwordHash, banned, ...safe } = room.toObject();

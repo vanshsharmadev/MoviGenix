@@ -1,6 +1,7 @@
+import { backendOrigin } from "../services/backendOrigin";
 import { useEffect, useRef, useState } from "react";
 const base =
-  (import.meta.env.VITE_BACKEND_URL || "http://localhost:3000") +
+  backendOrigin +
   "/api/watch-party";
 function options(signal) {
   const token = localStorage.getItem("authToken");
@@ -13,6 +14,7 @@ function options(signal) {
     },
   };
 }
+let clockSample;
 export async function api(path, data) {
   const init = options();
   if (data !== undefined)
@@ -24,13 +26,20 @@ export async function api(path, data) {
   const start = Date.now();
   const response = await fetch(base + path, init);
   if (response.status === 204) return;
+  if (!response.headers.get("content-type")?.includes("application/json"))
+    throw Object.assign(new Error("Room API returned an unexpected response. Check the production API URL."), { status: response.status });
   const result = await response.json();
   if (!response.ok)
     throw Object.assign(new Error(result.error || "Request failed."), {
       status: response.status,
     });
-  if (result?.serverTime)
-    result.offset = result.serverTime - (start + Date.now()) / 2;
+  if (result?.serverTime) {
+    const end = Date.now();
+    const delay = end - start;
+    if (!clockSample || delay <= clockSample.delay || end - clockSample.at > 60000)
+      clockSample = { delay, at: end, offset: result.serverTime - (start + end) / 2 };
+    result.offset = clockSample.offset;
+  }
   return result;
 }
 export function useEvents(room, enabled, listener, listing = false) {
@@ -44,6 +53,15 @@ export function useEvents(room, enabled, listener, listing = false) {
     const controller = new AbortController();
     let retry;
     async function connect() {
+      const request = new AbortController();
+      let watchdog;
+      const abort = () => request.abort();
+      const expectHeartbeat = () => {
+        clearTimeout(watchdog);
+        watchdog = setTimeout(abort, 40000);
+      };
+      controller.signal.addEventListener("abort", abort, { once: true });
+      expectHeartbeat();
       try {
         const response = await fetch(
           base +
@@ -53,9 +71,12 @@ export function useEvents(room, enabled, listener, listing = false) {
               : listing
                 ? "?listing=1"
                 : ""),
-          options(controller.signal),
+          options(request.signal),
         );
-        if (!response.ok) throw new Error();
+        if (!response.ok || !response.headers.get("content-type")?.includes("text/event-stream")) {
+          if (import.meta.env.DEV) console.warn("Watch Party event stream unavailable", response.status);
+          throw new Error();
+        }
         const reader = response.body
           .pipeThrough(new TextDecoderStream())
           .getReader();
@@ -63,6 +84,7 @@ export function useEvents(room, enabled, listener, listing = false) {
         while (!controller.signal.aborted) {
           const { done, value } = await reader.read();
           if (done) break;
+          expectHeartbeat();
           pending += value;
           let end;
           while ((end = pending.indexOf("\n\n")) >= 0) {
@@ -76,6 +98,10 @@ export function useEvents(room, enabled, listener, listing = false) {
         }
       } catch {
         /* Reconnect and refresh authoritative state. */
+      } finally {
+        clearTimeout(watchdog);
+        request.abort();
+        controller.signal.removeEventListener("abort", abort);
       }
       if (!controller.signal.aborted) {
         setConnected(false);

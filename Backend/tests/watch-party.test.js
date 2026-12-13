@@ -96,6 +96,9 @@ test(
     });
     const root =
       "http://127.0.0.1:" + server.address().port + "/api/watch-party";
+    const anonymousPlayer = await fetch(new URL("/api/movies/embed/movie/77?party=1", root));
+    assert.equal(anonymousPlayer.status, 401);
+    assert.match(anonymousPlayer.headers.get("cache-control"), /no-store/);
     async function request(i, path, data, status = 200) {
       const response = await fetch(root + path, {
         method: data ? "POST" : "GET",

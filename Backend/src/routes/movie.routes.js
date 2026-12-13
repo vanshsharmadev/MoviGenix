@@ -100,6 +100,14 @@ router.use(["/anime", "/discover/anime", "/search/anime"], (req, res, next) =>
   canViewAnime(req.user) ? next() : res.status(403).json({ error: "Anime is available to accounts aged 18 and over." })
 );
 
+// Party clients must resolve media as the same signed-in viewer who joined the room.
+router.use("/embed", (req, res, next) => {
+  if (req.query.party !== "1") return next();
+  res.set("Cache-Control", "private, no-store");
+  if (!req.user) return res.status(401).json({ error: "Sign in again to load Watch Party playback." });
+  next();
+});
+
 // Secure Player Routes (No caching)
 router.get("/embed/movie/:id", getSecureMoviePlayerUrl);
 router.get("/embed/tv/:id/:season/:episode", getSecureTVPlayerUrl);

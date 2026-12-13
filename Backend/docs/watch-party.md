@@ -23,7 +23,16 @@ Configure the server with `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECR
 | --- | --- |
 | Authorized HTML video | Server clock, play, pause, seek, rate, late join, drift correction, autoplay gesture recovery and host-confirmed queue advancement |
 | Nxsha iframe | Independent manual playback. A host can share a reported position and guests can jump to it when their source advertises seek support. Nested providers may have no timeline. |
-| Other cross-origin embeds | Synchronized playback unavailable. Select a title with an authorized HTML video source. |
+| Viduki iframe | Independent manual playback. Verified provider progress can be shared by the host. A provider failure event displays an error. |
+| VidSrc iframe | Independent manual playback; no verified remote playback commands for the configured origin. |
+
+## Production playback diagnostics
+
+The deployed frontend uses the API origin configured by `VITE_BACKEND_URL`. The official Vercel hostname defaults to the MOVIGENIX Render API. Use an explicit HTTPS API origin for other split-origin deployments. Keep the frontend origin in the backend CORS allowlist.
+
+Room updates use authenticated HTTP commands and server-sent events. A title selection increments the room media version. Each member refreshes the room snapshot and requests the selected movie or episode through the access-checked player endpoint. For an authorized native source, the guest applies the server clock to its own video element. A source mapping added after a title was selected requires selecting the title again.
+
+The startup log reports the number of authorized media mappings. Zero mappings means automatic HTML5 sync is unavailable. The room header shows **Periodic updates** when it is recovering playback snapshots over HTTP while the event stream reconnects. A 401 on the event endpoint requires sign-in. An HTML response from the API usually means a frontend rewrite or wrong API origin. For a media decode/load error check that the configured asset is reachable by the viewer and supports browser playback and byte-range seeking.
 
 ## Implementation and verification
 

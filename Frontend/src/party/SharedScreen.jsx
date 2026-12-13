@@ -66,12 +66,15 @@ export default function SharedScreen({ room, host }) {
 
   useEffect(() => {
     let timer;
+    let wasFull = false;
     const changed = () => {
       const entered = document.fullscreenElement === surface.current;
+      if (entered === wasFull) return;
+      wasFull = entered;
       setFull(entered);
       clearTimeout(timer);
-      setShowFullscreenHint(host && entered);
-      if (host && entered) timer = setTimeout(() => setShowFullscreenHint(false), 4000);
+      setShowFullscreenHint(host);
+      if (host) timer = setTimeout(() => setShowFullscreenHint(false), 4000);
     };
     document.addEventListener("fullscreenchange", changed);
     return () => {
@@ -138,9 +141,9 @@ export default function SharedScreen({ room, host }) {
         {!host && !live && <p>Waiting for the host to share the movie…</p>}
       </div>
       <audio ref={audio} autoPlay />
-      {host && full && showFullscreenHint && (
+      {host && showFullscreenHint && (
         <div className="shared-fullscreen-hint" role="status">
-          Press <kbd>F11</kbd> for browser fullscreen
+          {full ? <>Press <kbd>F11</kbd> for browser fullscreen</> : <>If your browser is still fullscreen, press <kbd>F11</kbd> to exit</>}
         </div>
       )}
       <div className="shared-toolbar">

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getSecurePlayerUrl } from "../services/api";
 import NxshaPlayerAdapter from "./NxshaPlayerAdapter";
+import { getVidukiProgress } from "../utils/vidukiProgress";
 import { enterPlayerFullscreen } from "./fullscreen";
 function formatTime(seconds) {
   const total = Math.max(0, Math.floor(seconds));
@@ -18,10 +19,15 @@ function NativePlayer({ url, room, host, act, connected }) {
     [blocked, setBlocked] = useState(false);
   const { clock, offset } = room;
   const lastStatus = useRef("");
+  const statusTimer = useRef(null);
+  useEffect(() => () => clearTimeout(statusTimer.current), []);
   const report = (status) => {
+    clearTimeout(statusTimer.current);
     if (lastStatus.current === status) return;
-    lastStatus.current = status;
-    act("playerStatus", { status }).catch(() => {});
+    statusTimer.current = setTimeout(() => {
+      lastStatus.current = status;
+      act("playerStatus", { status }).catch(() => {});
+    }, 750);
   };
   const control = (operation, data = {}) =>
     act("control", { operation, revision: clock.revision, ...data }).catch(
@@ -53,8 +59,10 @@ function NativePlayer({ url, room, host, act, connected }) {
         video.play().catch((err) => {
           if (err.name === "AbortError") return;
           if (alive) {
-            setBlocked(true);
-            setStatus("Press Enable playback to join.");
+            if (err.name === "NotAllowedError") {
+              setBlocked(true);
+              setStatus("Press Enable playback to join.");
+            } else setStatus("Playback failed. Check the media format and availability.");
           }
         });
     };
@@ -99,7 +107,7 @@ function NativePlayer({ url, room, host, act, connected }) {
           report("watching");
         }}
         onPause={() => report("paused")}
-        onError={() => setStatus("Video unavailable on this device.")}
+        onError={e => setStatus("Movie could not load or decode on this device (media error " + (e.currentTarget.error?.code || "unknown") + ").")}
         onEnded={(e) => {
           if (host && clock.playing)
             control("ended", { duration: e.currentTarget.duration });
@@ -176,6 +184,37 @@ function NativePlayer({ url, room, host, act, connected }) {
     </div>
   );
 }
+function ManualEmbed({ source, room, host, connected, act }) {
+  const frame = useRef(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const [seconds, setSeconds] = useState(null);
+  const { id, season, episode, type, title } = room.media;
+  useEffect(() => {
+    if (source.player !== "Viduki") return;
+    const origin = new URL(source.embedUrl).origin;
+    const receive = event => {
+      if (event.origin !== origin || event.source !== frame.current?.contentWindow) return;
+      if (event.data?.type === "viduki:all-servers-failed") setUnavailable(true);
+      if (event.data?.type === "MEDIA_DATA") {
+        const progress = getVidukiProgress(event.data.data, id, type, season, episode);
+        if (progress) {
+          setUnavailable(false);
+          setSeconds(Math.floor(progress.currentTime));
+        }
+      }
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, [source, id, type, season, episode]);
+  return <>
+    <p role="status">{unavailable ? "This provider could not load the movie." :
+      "Manual playback · " + source.player + " does not provide verified remote play and pause controls. Press Play on each device."}</p>
+    <iframe ref={frame} title={title} src={source.embedUrl} allow="autoplay; fullscreen; encrypted-media" allowFullScreen />
+    {host && connected && seconds !== null && <button onClick={() => act("timestamp", { seconds }).catch(() => {})}>Share position ({seconds}s)</button>}
+    {!host && room.timestamp != null && <small>Host shared {room.timestamp}s. Seek there in your player.</small>}
+  </>;
+}
+
 export default function Player({ room, host, act, connected }) {
   const { id, type, season, episode } = room.media;
   const [source, setSource] = useState(null),
@@ -190,7 +229,8 @@ export default function Player({ room, host, act, connected }) {
         if (alive) setSource(data);
       })
       .catch((err) => {
-        if (alive) setError(err.response?.data?.error || "Player unavailable.");
+        if (alive) setError(err.response?.data?.error ||
+          "Could not load the movie from the API. Check your connection and sign-in.");
       });
     return () => {
       alive = false;
@@ -202,9 +242,11 @@ export default function Player({ room, host, act, connected }) {
     );
   if (!source?.nativeUrl && source?.player === "Nxsha")
     return <NxshaPlayerAdapter room={room} host={host} connected={connected} act={act} />;
+  if (!source?.nativeUrl && source?.embedUrl && ["Viduki", "VidSrc"].includes(source.player))
+    return <ManualEmbed source={source} room={room} host={host} connected={connected} act={act} />;
   return (
     <>
-      <p role="status">{error || (source ? "Synchronized playback is unavailable for this title. Choose a movie or episode with an authorized video source." : "Loading player…")}</p>
+      <p role="status">{error || (source?.nativeUrl && !room.clock ? "A video source is available. Ask the host to select this title again to initialize its playback clock." : source ? "Synchronized playback is unavailable for this title. Choose a movie or episode with an authorized video source." : "Loading player…")}</p>
       {error && <button onClick={() => setAttempt(attempt + 1)}>Retry</button>}
     </>
   );
