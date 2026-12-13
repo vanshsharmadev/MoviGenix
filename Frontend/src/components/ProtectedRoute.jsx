@@ -7,6 +7,7 @@ import Loader from "./Loader";
  * Route protector for pages that require authentication (e.g. Profile, Lists)
  */
 export const ProtectedRoute = ({ children }) => {
+  const location = useLocation();
   const { isAuthenticated, loading } = useAuth();
 
   if (loading) {
@@ -14,7 +15,7 @@ export const ProtectedRoute = ({ children }) => {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={location.pathname.startsWith("/watch-party") ? "/login?" + new URLSearchParams({redirect:location.pathname+location.search}) : "/login"} replace />;
   }
 
   return children ? children : <Outlet />;

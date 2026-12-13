@@ -1,3 +1,4 @@
+const { canViewAnime } = require("./animeAccess");
 const cache = new Map();
 
 /**
@@ -17,7 +18,7 @@ const cacheMiddleware = (ttlSeconds = 300) => {
       : true; // default restricted for guests
     const prefix = shouldFilter ? "restricted" : "unrestricted";
     const userSuffix = req.user ? `user:${req.user._id || req.user.id}` : "guest";
-    const key = `${prefix}:${userSuffix}:${req.originalUrl || req.url}`;
+    const key = `${prefix}:${canViewAnime(req.user)}:${userSuffix}:${req.originalUrl || req.url}`;
     const cached = cache.get(key);
 
     if (cached) {

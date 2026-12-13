@@ -1,9 +1,9 @@
 import React from "react";
-import { Link, useNavigate, useParams, useLocation } from "react-router-dom";
+import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
-const CategoryGuard = ({ children, category = "anime" }) => {
-  const { contentPreferences, updateContentPreferences } = useAuth();
+const CategoryGuard = ({ children, category }) => {
+  const { contentPreferences, animeEligible } = useAuth();
   const navigate = useNavigate();
   const { type } = useParams();
   const { pathname } = useLocation();
@@ -20,16 +20,6 @@ const CategoryGuard = ({ children, category = "anime" }) => {
   if (isEnabled) {
     return <>{children}</>;
   }
-
-  const handleEnable = async () => {
-    try {
-      if (category === "anime") {
-        await updateContentPreferences({ showAnime: true });
-      }
-    } catch (err) {
-      console.error("Failed to enable category:", err);
-    }
-  };
 
   return (
     <div className="min-h-screen bg-black flex items-center justify-center px-6 py-12 select-none font-[Inter]">
@@ -53,28 +43,20 @@ const CategoryGuard = ({ children, category = "anime" }) => {
         </div>
 
         <h2 className="text-2xl font-black tracking-tight text-white mb-3">
-          Category Disabled
+          Anime unavailable
         </h2>
         <p className="text-zinc-400 text-sm leading-relaxed mb-8">
-          This category is currently disabled in your content visibility preferences.
+          {animeEligible ? "Anime is hidden in your content preferences." : "Anime is available to signed-in accounts aged 18 and over."}
         </p>
 
         <div className="flex flex-col gap-3">
-          {/* Enable Category */}
-          <button
-            onClick={handleEnable}
-            className="gradient-btn w-full py-3.5 rounded-xl text-white font-semibold text-sm cursor-pointer shadow-lg hover:shadow-yellow-500/10 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 border-none"
-          >
-            Enable Category
-          </button>
-
           {/* Go To Settings */}
-          <button
+          {animeEligible && <button
             onClick={() => navigate("/profile?tab=preferences")}
             className="w-full py-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-850 border border-white/5 hover:border-white/10 text-zinc-300 hover:text-white font-semibold text-sm cursor-pointer transition-all duration-200"
           >
             Go To Settings
-          </button>
+          </button>}
 
           {/* Go Home */}
           <button

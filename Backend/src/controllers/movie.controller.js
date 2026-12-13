@@ -1,3 +1,4 @@
+const { canViewAnime, isAnimeTitle } = require("../utils/animeAccess");
 const axios = require("axios");
 const { fetchWithCacheAndDedupe } = require("../utils/tmdbCache");
 const Content = require("../models/Content.model");
@@ -5,12 +6,25 @@ const Content = require("../models/Content.model");
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
 const getApiKey = () => process.env.TMDB_API_KEY;
 
-const ADULT_RATINGS = ["NC-17", "R", "TV-MA", "18", "18+", "R18", "A", "X", "18R", "18TC", "M18"];
+const ADULT_RATINGS = [
+  "NC-17",
+  "R",
+  "TV-MA",
+  "18",
+  "18+",
+  "R18",
+  "A",
+  "X",
+  "18R",
+  "18TC",
+  "M18",
+];
 
 const EXPLICIT_RATINGS = ["NC-17", "R18", "X", "18R", "18+"];
 
 const OTT_NETWORKS = "213|1024|2552|2739|3919|3013|3272|453|3186|3353|4330";
-const OTT_NETWORKS_COMMA = "213,1024,2552,2739,3919,3013,3272,453,3186,3353,4330";
+const OTT_NETWORKS_COMMA =
+  "213,1024,2552,2739,3919,3013,3272,453,3186,3353,4330";
 
 const shouldFilter = (user) => {
   if (!user) return true; // Guests default to restricted
@@ -20,13 +34,17 @@ const shouldFilter = (user) => {
 const isExplicitAdultContent = (rating) => {
   if (!rating) return false;
   if (rating.isExplicitAdult) return true;
-  if (rating.ageRating && EXPLICIT_RATINGS.includes(String(rating.ageRating).toUpperCase())) {
+  if (
+    rating.ageRating &&
+    EXPLICIT_RATINGS.includes(String(rating.ageRating).toUpperCase())
+  ) {
     return true;
   }
   return false;
 };
 
 const isAccessDenied = (rating, user) => {
+  if (!canViewAnime(user) && rating?.isAnime !== false) return true;
   if (!rating) return false;
 
   // Rule 1: Strict Explicit Adult restriction (minor/guest blocked)
@@ -42,36 +60,50 @@ const isAccessDenied = (rating, user) => {
 };
 
 const getOrFetchContentRating = async (id, type) => {
-  const actualType = (type === "anime" || type === "web-series" || type === "webSeries") ? "tv" : type;
+  const actualType =
+    type === "anime" || type === "web-series" || type === "webSeries"
+      ? "tv"
+      : type;
   let content = await Content.findOne({ id, type });
-  if (content) {
+  if (typeof content?.isAnime === "boolean") {
     return content;
   }
 
   let isAdult = false;
   let ageRating = "G";
   let title = "";
+  let isAnime;
   let isOtt = false;
 
   try {
     if (actualType === "movie") {
       const response = await fetchWithRetry(
         `${TMDB_BASE_URL}/movie/${id}`,
-        getParams({ append_to_response: "release_dates" })
+        getParams({ append_to_response: "release_dates" }),
       );
       const movieData = response.data;
+      isAnime = isAnimeTitle(movieData);
       isAdult = movieData.adult || false;
       title = movieData.title || movieData.original_title || `Movie ID ${id}`;
 
       if (movieData.release_dates && movieData.release_dates.results) {
-        const usRelease = movieData.release_dates.results.find((r) => r.iso_3166_1 === "US");
-        const inRelease = movieData.release_dates.results.find((r) => r.iso_3166_1 === "IN");
-        const ukRelease = movieData.release_dates.results.find((r) => r.iso_3166_1 === "GB");
+        const usRelease = movieData.release_dates.results.find(
+          (r) => r.iso_3166_1 === "US",
+        );
+        const inRelease = movieData.release_dates.results.find(
+          (r) => r.iso_3166_1 === "IN",
+        );
+        const ukRelease = movieData.release_dates.results.find(
+          (r) => r.iso_3166_1 === "GB",
+        );
 
         const certs = [];
-        if (usRelease && usRelease.release_dates) certs.push(...usRelease.release_dates.map((d) => d.certification));
-        if (inRelease && inRelease.release_dates) certs.push(...inRelease.release_dates.map((d) => d.certification));
-        if (ukRelease && ukRelease.release_dates) certs.push(...ukRelease.release_dates.map((d) => d.certification));
+        if (usRelease && usRelease.release_dates)
+          certs.push(...usRelease.release_dates.map((d) => d.certification));
+        if (inRelease && inRelease.release_dates)
+          certs.push(...inRelease.release_dates.map((d) => d.certification));
+        if (ukRelease && ukRelease.release_dates)
+          certs.push(...ukRelease.release_dates.map((d) => d.certification));
 
         if (certs.length === 0) {
           for (const res of movieData.release_dates.results) {
@@ -82,7 +114,9 @@ const getOrFetchContentRating = async (id, type) => {
         }
 
         const activeCerts = certs.filter(Boolean);
-        const adultCert = activeCerts.find((c) => ADULT_RATINGS.includes(c.toUpperCase()));
+        const adultCert = activeCerts.find((c) =>
+          ADULT_RATINGS.includes(c.toUpperCase()),
+        );
         if (adultCert) {
           isAdult = true;
           ageRating = adultCert;
@@ -93,20 +127,29 @@ const getOrFetchContentRating = async (id, type) => {
     } else {
       const response = await fetchWithRetry(
         `${TMDB_BASE_URL}/tv/${id}`,
-        getParams({ append_to_response: "content_ratings" })
+        getParams({ append_to_response: "content_ratings" }),
       );
       const tvData = response.data;
+      isAnime = isAnimeTitle(tvData);
       title = tvData.name || tvData.original_name || `Show ID ${id}`;
 
       if (tvData.networks && Array.isArray(tvData.networks)) {
-        const ottIds = [213, 1024, 2552, 2739, 3919, 3013, 3272, 453, 3186, 3353, 4330];
+        const ottIds = [
+          213, 1024, 2552, 2739, 3919, 3013, 3272, 453, 3186, 3353, 4330,
+        ];
         isOtt = tvData.networks.some((net) => ottIds.includes(net.id));
       }
 
       if (tvData.content_ratings && tvData.content_ratings.results) {
-        const usRating = tvData.content_ratings.results.find((r) => r.iso_3166_1 === "US");
-        const inRating = tvData.content_ratings.results.find((r) => r.iso_3166_1 === "IN");
-        const ukRating = tvData.content_ratings.results.find((r) => r.iso_3166_1 === "GB");
+        const usRating = tvData.content_ratings.results.find(
+          (r) => r.iso_3166_1 === "US",
+        );
+        const inRating = tvData.content_ratings.results.find(
+          (r) => r.iso_3166_1 === "IN",
+        );
+        const ukRating = tvData.content_ratings.results.find(
+          (r) => r.iso_3166_1 === "GB",
+        );
 
         const ratings = [];
         if (usRating) ratings.push(usRating.rating);
@@ -118,7 +161,9 @@ const getOrFetchContentRating = async (id, type) => {
         }
 
         const activeRatings = ratings.filter(Boolean);
-        const adultRating = activeRatings.find((r) => ADULT_RATINGS.includes(r.toUpperCase()));
+        const adultRating = activeRatings.find((r) =>
+          ADULT_RATINGS.includes(r.toUpperCase()),
+        );
         if (adultRating) {
           isAdult = true;
           ageRating = adultRating;
@@ -131,17 +176,27 @@ const getOrFetchContentRating = async (id, type) => {
     console.error(`Error fetching rating for ${type} ${id}:`, error.message);
   }
 
-  const isExplicit = isAdult || (ageRating && EXPLICIT_RATINGS.includes(String(ageRating).toUpperCase()));
+  const isExplicit =
+    isAdult ||
+    (ageRating && EXPLICIT_RATINGS.includes(String(ageRating).toUpperCase()));
 
-  content = await Content.create({ 
-    id, 
-    type, 
-    title, 
-    isAdult: isAdult || isExplicit, 
-    isExplicitAdult: isExplicit, 
+  if (content) {
+    if (typeof isAnime === "boolean") {
+      content.isAnime = isAnime;
+      await content.save();
+    }
+    return content;
+  }
+  content = await Content.findOneAndUpdate({ id, type }, { $setOnInsert: {
+    isAnime,
+    id,
+    type,
+    title,
+    isAdult: isAdult || isExplicit,
+    isExplicitAdult: isExplicit,
     ageRating,
-    isOtt
-  });
+    isOtt,
+  } }, { upsert: true, new: true });
   return content;
 };
 
@@ -149,7 +204,7 @@ const filterMediaList = async (items, type, user) => {
   if (!items || items.length === 0) return [];
 
   // Filter out items marked as adult by TMDB (pornography etc.)
-  let filtered = items.filter((item) => !item.adult);
+  let filtered = items.filter((item) => !item.adult && (canViewAnime(user) || (type !== "anime" && !isAnimeTitle(item))));
 
   const userAge = user ? user.age : 0;
   const isMinor = !user || userAge < 18;
@@ -174,9 +229,13 @@ const filterMediaList = async (items, type, user) => {
           const ratingObj = await getOrFetchContentRating(m.id, m.type);
           cachedMap.set(`${m.type}:${m.id}`, ratingObj);
         } catch (err) {
-          cachedMap.set(`${m.type}:${m.id}`, { isAdult: false, isExplicitAdult: false, ageRating: "G" });
+          cachedMap.set(`${m.type}:${m.id}`, {
+            isAdult: false,
+            isExplicitAdult: false,
+            ageRating: "G",
+          });
         }
-      })
+      }),
     );
   }
 
@@ -186,7 +245,11 @@ const filterMediaList = async (items, type, user) => {
     if (!ratingObj) return true;
 
     // Check 1: Strict Explicit Adult restriction (minor/guest blocked)
-    const isExplicit = ratingObj.isExplicitAdult || ["NC-17", "R18", "X", "18R", "18+"].includes(String(ratingObj.ageRating).toUpperCase());
+    const isExplicit =
+      ratingObj.isExplicitAdult ||
+      ["NC-17", "R18", "X", "18R", "18+"].includes(
+        String(ratingObj.ageRating).toUpperCase(),
+      );
     if (isExplicit && isMinor) return false;
 
     // Check 2: General mature content check (safeMode/hideMature)
@@ -200,47 +263,80 @@ const filterMediaList = async (items, type, user) => {
 
 const filterCartoons = (items) => {
   if (!items || items.length === 0) return [];
-  return items.filter(item => {
-    const isJapanese = item.original_language === "ja" || (item.origin_country && item.origin_country.includes("JP"));
+  return items.filter((item) => {
+    const isJapanese =
+      item.original_language === "ja" ||
+      (item.origin_country && item.origin_country.includes("JP"));
     return !isJapanese;
   });
 };
 
 const filterAnime = (items) => {
   if (!items || items.length === 0) return [];
-  return items.filter(item => {
-    const isJapanese = item.original_language === "ja" || (item.origin_country && item.origin_country.includes("JP"));
+  return items.filter((item) => {
+    const isJapanese =
+      item.original_language === "ja" ||
+      (item.origin_country && item.origin_country.includes("JP"));
     return isJapanese;
   });
 };
 
 const fetchMergedAnimation = async (req, isAnime, extraParams = {}) => {
   const { page = 1 } = req.query;
-  const langParam = isAnime ? { with_original_language: "ja" } : { without_original_language: "ja" };
-  
+  const langParam = isAnime
+    ? { with_original_language: "ja" }
+    : { without_original_language: "ja" };
+
   // Separate tv and movie params to handle fields only supported by one
   const { tvExtra = {}, movieExtra = {}, ...commonExtra } = extraParams;
 
-  const tvParams = getParams({ with_genres: "16", ...langParam, page, ...commonExtra, ...tvExtra });
-  const movieParams = getParams({ with_genres: "16", ...langParam, page, ...commonExtra, ...movieExtra });
-  
+  const tvParams = getParams({
+    with_genres: "16",
+    ...langParam,
+    page,
+    ...commonExtra,
+    ...tvExtra,
+  });
+  const movieParams = getParams({
+    with_genres: "16",
+    ...langParam,
+    page,
+    ...commonExtra,
+    ...movieExtra,
+  });
+
   const [tvRes, movieRes] = await Promise.all([
-    fetchWithRetry(`${TMDB_BASE_URL}/discover/tv`, tvParams).catch(() => ({ data: { results: [] } })),
-    fetchWithRetry(`${TMDB_BASE_URL}/discover/movie`, movieParams).catch(() => ({ data: { results: [] } }))
+    fetchWithRetry(`${TMDB_BASE_URL}/discover/tv`, tvParams).catch(() => ({
+      data: { results: [] },
+    })),
+    fetchWithRetry(`${TMDB_BASE_URL}/discover/movie`, movieParams).catch(
+      () => ({ data: { results: [] } }),
+    ),
   ]);
-  
-  const tvItems = (tvRes.data.results || []).map(item => ({ ...item, media_type: "tv" }));
-  const movieItems = (movieRes.data.results || []).map(item => ({ ...item, media_type: "movie" }));
-  
+
+  const tvItems = (tvRes.data.results || []).map((item) => ({
+    ...item,
+    media_type: "tv",
+  }));
+  const movieItems = (movieRes.data.results || []).map((item) => ({
+    ...item,
+    media_type: "movie",
+  }));
+
   const merged = [...tvItems, ...movieItems];
   const filtered = isAnime ? filterAnime(merged) : filterCartoons(merged);
   const ageFiltered = await filterMediaList(filtered, null, req.user);
-  
+
   // Sort based on parameters or default to popularity desc
   if (commonExtra.sort_by && commonExtra.sort_by.startsWith("vote_average")) {
     ageFiltered.sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0));
-  } else if (commonExtra.sort_by && (commonExtra.sort_by.startsWith("first_air_date") || commonExtra.sort_by.startsWith("release_date"))) {
-    const getVal = (x) => new Date(x.first_air_date || x.release_date || 0).getTime();
+  } else if (
+    commonExtra.sort_by &&
+    (commonExtra.sort_by.startsWith("first_air_date") ||
+      commonExtra.sort_by.startsWith("release_date"))
+  ) {
+    const getVal = (x) =>
+      new Date(x.first_air_date || x.release_date || 0).getTime();
     ageFiltered.sort((a, b) => getVal(b) - getVal(a));
   } else {
     ageFiltered.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
@@ -267,11 +363,11 @@ const getParams = (extraParams = {}) => {
 const axiosGetWithRetry = async (url, options = {}) => {
   const mergedOptions = {
     ...options,
-    timeout: 5000 // 5 seconds request timeout
+    timeout: 5000, // 5 seconds request timeout
   };
   const retries = 3;
   const delayMs = 200;
-  
+
   for (let i = 0; i < retries; i++) {
     try {
       return await axios.get(url, mergedOptions);
@@ -280,7 +376,7 @@ const axiosGetWithRetry = async (url, options = {}) => {
         throw error;
       }
       console.warn(
-        `[Retry ${i + 1}/${retries}] Fetch failed for ${url}. Error: ${error.message}. Retrying...`
+        `[Retry ${i + 1}/${retries}] Fetch failed for ${url}. Error: ${error.message}. Retrying...`,
       );
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
@@ -290,7 +386,12 @@ const axiosGetWithRetry = async (url, options = {}) => {
 /**
  * Cache and de-dupe wrapped fetch helper
  */
-const fetchWithRetry = async (url, options = {}, retries = 3, delayMs = 200) => {
+const fetchWithRetry = async (
+  url,
+  options = {},
+  retries = 3,
+  delayMs = 200,
+) => {
   // Leverage our in-memory cache and request de-duplication layer
   return await fetchWithCacheAndDedupe(url, options, axiosGetWithRetry);
 };
@@ -305,14 +406,20 @@ const resolveSlugToId = async (slug, type) => {
   }
 
   const query = String(slug).replace(/-/g, " ");
-  const actualType = (type === "anime" || type === "web-series" || type === "webSeries" || type === "cartoon") ? "tv" : type;
-  
+  const actualType =
+    type === "anime" ||
+    type === "web-series" ||
+    type === "webSeries" ||
+    type === "cartoon"
+      ? "tv"
+      : type;
+
   const searchUrl = `${TMDB_BASE_URL}/search/${actualType}`;
-  
+
   try {
     const searchRes = await fetchWithRetry(
       searchUrl,
-      getParams({ query, language: "en-US", page: 1 })
+      getParams({ query, language: "en-US", page: 1 }),
     );
 
     const results = searchRes?.data?.results || [];
@@ -370,7 +477,9 @@ const minimizeMediaItem = (item, defaultType = "movie") => {
 
 const minimizeList = (list, defaultType = "movie") => {
   if (!list || !Array.isArray(list)) return [];
-  return list.map(item => minimizeMediaItem(item, defaultType)).filter(Boolean);
+  return list
+    .map((item) => minimizeMediaItem(item, defaultType))
+    .filter(Boolean);
 };
 
 /**
@@ -382,7 +491,7 @@ const getMediaMinimalDetails = async (id, type) => {
     try {
       const response = await fetchWithRetry(
         `${TMDB_BASE_URL}/tv/${id}`,
-        getParams()
+        getParams(),
       );
       const data = response.data;
       return {
@@ -396,7 +505,7 @@ const getMediaMinimalDetails = async (id, type) => {
       try {
         const response = await fetchWithRetry(
           `${TMDB_BASE_URL}/movie/${id}`,
-          getParams()
+          getParams(),
         );
         const data = response.data;
         return {
@@ -417,7 +526,7 @@ const getMediaMinimalDetails = async (id, type) => {
   try {
     const response = await fetchWithRetry(
       `${TMDB_BASE_URL}/${actualType}/${id}`,
-      getParams()
+      getParams(),
     );
     const data = response.data;
     return {
@@ -433,7 +542,6 @@ const getMediaMinimalDetails = async (id, type) => {
   }
 };
 
-
 /**
  * Helper to enrich a list of movies/shows with their logo image paths
  */
@@ -446,7 +554,7 @@ const enrichWithLogos = async (items, type) => {
     try {
       const response = await fetchWithRetry(
         `${TMDB_BASE_URL}/${type}/${item.id}/images`,
-        getParams()
+        getParams(),
       );
       const logos = response.data.logos || [];
       // Prefer English logos first, then other logos
@@ -461,7 +569,10 @@ const enrichWithLogos = async (items, type) => {
   });
 
   const enrichedHead = await Promise.all(promises);
-  return [...enrichedHead, ...remainingItems.map(item => ({ ...item, logoPath: null }))];
+  return [
+    ...enrichedHead,
+    ...remainingItems.map((item) => ({ ...item, logoPath: null })),
+  ];
 };
 
 /**
@@ -474,14 +585,34 @@ const getPopularMovies = async (req, res) => {
   try {
     const { page } = req.query;
     if (page) {
-      const response = await fetchWithRetry(`${TMDB_BASE_URL}/movie/popular`, getParams({ page, language: "en-US" }));
-      const filtered = await filterMediaList(response.data.results, "movie", req.user);
+      const response = await fetchWithRetry(
+        `${TMDB_BASE_URL}/movie/popular`,
+        getParams({ page, language: "en-US" }),
+      );
+      const filtered = await filterMediaList(
+        response.data.results,
+        "movie",
+        req.user,
+      );
       return res.json(filtered);
     }
-    const page1 = await fetchWithRetry(`${TMDB_BASE_URL}/movie/popular`, getParams({ page: 1, language: "en-US" }));
-    const page2 = await fetchWithRetry(`${TMDB_BASE_URL}/movie/popular`, getParams({ page: 2, language: "en-US" }));
-    const page3 = await fetchWithRetry(`${TMDB_BASE_URL}/movie/popular`, getParams({ page: 3, language: "en-US" }));
-    const merged = [...page1.data.results, ...page2.data.results, ...page3.data.results];
+    const page1 = await fetchWithRetry(
+      `${TMDB_BASE_URL}/movie/popular`,
+      getParams({ page: 1, language: "en-US" }),
+    );
+    const page2 = await fetchWithRetry(
+      `${TMDB_BASE_URL}/movie/popular`,
+      getParams({ page: 2, language: "en-US" }),
+    );
+    const page3 = await fetchWithRetry(
+      `${TMDB_BASE_URL}/movie/popular`,
+      getParams({ page: 3, language: "en-US" }),
+    );
+    const merged = [
+      ...page1.data.results,
+      ...page2.data.results,
+      ...page3.data.results,
+    ];
     const filtered = await filterMediaList(merged, "movie", req.user);
     const enriched = await enrichWithLogos(filtered, "movie");
     res.json(enriched);
@@ -495,14 +626,34 @@ const getNowPlayingMovies = async (req, res) => {
   try {
     const { page } = req.query;
     if (page) {
-      const response = await fetchWithRetry(`${TMDB_BASE_URL}/movie/now_playing`, getParams({ page, language: "en-US" }));
-      const filtered = await filterMediaList(response.data.results, "movie", req.user);
+      const response = await fetchWithRetry(
+        `${TMDB_BASE_URL}/movie/now_playing`,
+        getParams({ page, language: "en-US" }),
+      );
+      const filtered = await filterMediaList(
+        response.data.results,
+        "movie",
+        req.user,
+      );
       return res.json(filtered);
     }
-    const page2 = await fetchWithRetry(`${TMDB_BASE_URL}/movie/now_playing`, getParams({ page: 2, language: "en-US" }));
-    const page3 = await fetchWithRetry(`${TMDB_BASE_URL}/movie/now_playing`, getParams({ page: 3, language: "en-US" }));
-    const page4 = await fetchWithRetry(`${TMDB_BASE_URL}/movie/now_playing`, getParams({ page: 4, language: "en-US" }));
-    const merged = [...page2.data.results, ...page3.data.results, ...page4.data.results];
+    const page2 = await fetchWithRetry(
+      `${TMDB_BASE_URL}/movie/now_playing`,
+      getParams({ page: 2, language: "en-US" }),
+    );
+    const page3 = await fetchWithRetry(
+      `${TMDB_BASE_URL}/movie/now_playing`,
+      getParams({ page: 3, language: "en-US" }),
+    );
+    const page4 = await fetchWithRetry(
+      `${TMDB_BASE_URL}/movie/now_playing`,
+      getParams({ page: 4, language: "en-US" }),
+    );
+    const merged = [
+      ...page2.data.results,
+      ...page3.data.results,
+      ...page4.data.results,
+    ];
     const filtered = await filterMediaList(merged, "movie", req.user);
     res.json(filtered);
   } catch (error) {
@@ -515,12 +666,25 @@ const getUpcomingMovies = async (req, res) => {
   try {
     const { page } = req.query;
     if (page) {
-      const response = await fetchWithRetry(`${TMDB_BASE_URL}/movie/upcoming`, getParams({ page, language: "en-US" }));
-      const filtered = await filterMediaList(response.data.results, "movie", req.user);
+      const response = await fetchWithRetry(
+        `${TMDB_BASE_URL}/movie/upcoming`,
+        getParams({ page, language: "en-US" }),
+      );
+      const filtered = await filterMediaList(
+        response.data.results,
+        "movie",
+        req.user,
+      );
       return res.json(filtered);
     }
-    const page2 = await fetchWithRetry(`${TMDB_BASE_URL}/movie/upcoming`, getParams({ page: 2, language: "hi-IN" }));
-    const page1 = await fetchWithRetry(`${TMDB_BASE_URL}/movie/upcoming`, getParams({ page: 1, language: "en-US" }));
+    const page2 = await fetchWithRetry(
+      `${TMDB_BASE_URL}/movie/upcoming`,
+      getParams({ page: 2, language: "hi-IN" }),
+    );
+    const page1 = await fetchWithRetry(
+      `${TMDB_BASE_URL}/movie/upcoming`,
+      getParams({ page: 1, language: "en-US" }),
+    );
     const merged = [...page2.data.results, ...page1.data.results];
     const filtered = await filterMediaList(merged, "movie", req.user);
     res.json(filtered);
@@ -533,8 +697,15 @@ const getUpcomingMovies = async (req, res) => {
 const getMovieTopRated = async (req, res) => {
   try {
     const { page } = req.query;
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/movie/top_rated`, getParams({ page, language: "en-US" }));
-    const filtered = await filterMediaList(response.data.results, "movie", req.user);
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/movie/top_rated`,
+      getParams({ page, language: "en-US" }),
+    );
+    const filtered = await filterMediaList(
+      response.data.results,
+      "movie",
+      req.user,
+    );
     res.json(filtered);
   } catch (error) {
     console.error("Error in getMovieTopRated:", error.message);
@@ -546,14 +717,34 @@ const getTrendingMovies = async (req, res) => {
   try {
     const { page } = req.query;
     if (page) {
-      const response = await fetchWithRetry(`${TMDB_BASE_URL}/trending/movie/week`, getParams({ page }));
-      const filtered = await filterMediaList(response.data.results, "movie", { isAdult: true, safeMode: false, hideMature: false });
+      const response = await fetchWithRetry(
+        `${TMDB_BASE_URL}/trending/movie/week`,
+        getParams({ page }),
+      );
+      const filtered = await filterMediaList(response.data.results, "movie", {
+        isAdult: true,
+        safeMode: false,
+        hideMature: false,
+      });
       return res.json(filtered);
     }
-    const trendingRes = await fetchWithRetry(`${TMDB_BASE_URL}/trending/movie/week`, getParams());
-    const indianRes = await fetchWithRetry(`${TMDB_BASE_URL}/discover/movie`, getParams({ with_original_language: "hi", sort_by: "popularity.desc" }));
-    const merged = [...trendingRes.data.results.slice(0, 7), ...indianRes.data.results.slice(0, 3)];
-    const filtered = await filterMediaList(merged, "movie", { isAdult: true, safeMode: false, hideMature: false });
+    const trendingRes = await fetchWithRetry(
+      `${TMDB_BASE_URL}/trending/movie/week`,
+      getParams(),
+    );
+    const indianRes = await fetchWithRetry(
+      `${TMDB_BASE_URL}/discover/movie`,
+      getParams({ with_original_language: "hi", sort_by: "popularity.desc" }),
+    );
+    const merged = [
+      ...trendingRes.data.results.slice(0, 7),
+      ...indianRes.data.results.slice(0, 3),
+    ];
+    const filtered = await filterMediaList(merged, "movie", {
+      isAdult: true,
+      safeMode: false,
+      hideMature: false,
+    });
     const enriched = await enrichWithLogos(filtered, "movie");
     res.json(enriched);
   } catch (error) {
@@ -564,18 +755,39 @@ const getTrendingMovies = async (req, res) => {
 
 const getSwipeMovies = async (req, res) => {
   try {
-    const indianRes = await fetchWithRetry(`${TMDB_BASE_URL}/discover/movie`, getParams({ with_original_language: "hi", sort_by: "popularity.desc" }));
-    const trendingRes = await fetchWithRetry(`${TMDB_BASE_URL}/trending/movie/day`, getParams());
-    const mixed = [...indianRes.data.results.slice(0, 3), ...trendingRes.data.results.slice(0, 4)];
+    const indianRes = await fetchWithRetry(
+      `${TMDB_BASE_URL}/discover/movie`,
+      getParams({ with_original_language: "hi", sort_by: "popularity.desc" }),
+    );
+    const trendingRes = await fetchWithRetry(
+      `${TMDB_BASE_URL}/trending/movie/day`,
+      getParams(),
+    );
+    const mixed = [
+      ...indianRes.data.results.slice(0, 3),
+      ...trendingRes.data.results.slice(0, 4),
+    ];
     const filtered = await filterMediaList(mixed, "movie", req.user);
     const enriched = [];
     for (const movie of filtered) {
       try {
-        const videoRes = await fetchWithRetry(`${TMDB_BASE_URL}/movie/${movie.id}/videos`, getParams());
-        const imageRes = await fetchWithRetry(`${TMDB_BASE_URL}/movie/${movie.id}/images`, getParams());
-        const trailer = videoRes.data.results.find((v) => v.type === "Trailer" && v.site === "YouTube");
+        const videoRes = await fetchWithRetry(
+          `${TMDB_BASE_URL}/movie/${movie.id}/videos`,
+          getParams(),
+        );
+        const imageRes = await fetchWithRetry(
+          `${TMDB_BASE_URL}/movie/${movie.id}/images`,
+          getParams(),
+        );
+        const trailer = videoRes.data.results.find(
+          (v) => v.type === "Trailer" && v.site === "YouTube",
+        );
         const logo = imageRes.data.logos?.[0];
-        enriched.push({ ...movie, videoKey: trailer ? trailer.key : null, logoPath: logo ? logo.file_path : null });
+        enriched.push({
+          ...movie,
+          videoKey: trailer ? trailer.key : null,
+          logoPath: logo ? logo.file_path : null,
+        });
       } catch (err) {
         enriched.push({ ...movie, videoKey: null, logoPath: null });
       }
@@ -598,7 +810,7 @@ const fetchIndianTV = async (req, extraParams = {}) => {
   const params = getParams({
     with_origin_country: "IN",
     page,
-    ...extraParams
+    ...extraParams,
   });
   const response = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv`, params);
   const results = response.data.results || [];
@@ -612,7 +824,7 @@ const fetchTraditionalTV = async (req, extraParams = {}) => {
     without_genres: "16",
     without_networks: OTT_NETWORKS_COMMA,
     page,
-    ...extraParams
+    ...extraParams,
   });
   const response = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv`, params);
   const results = response.data.results || [];
@@ -663,14 +875,22 @@ const getTVShowList = async (req, res) => {
         break;
       case "most-watched":
         try {
-          const response = await fetchWithRetry(`${TMDB_BASE_URL}/trending/tv/week`, getParams({ page }));
+          const response = await fetchWithRetry(
+            `${TMDB_BASE_URL}/trending/tv/week`,
+            getParams({ page }),
+          );
           let results = response.data.results || [];
-          results = results.filter(item => !item.genre_ids || !item.genre_ids.includes(16));
+          results = results.filter(
+            (item) => !item.genre_ids || !item.genre_ids.includes(16),
+          );
           let filtered = await filterMediaList(results, "tv", req.user);
-          const ids = filtered.map(item => String(item.id));
-          const cachedContents = await Content.find({ id: { $in: ids }, type: "tv" });
-          const ottMap = new Map(cachedContents.map(c => [c.id, c.isOtt]));
-          filtered = filtered.filter(item => !ottMap.get(String(item.id)));
+          const ids = filtered.map((item) => String(item.id));
+          const cachedContents = await Content.find({
+            id: { $in: ids },
+            type: "tv",
+          });
+          const ottMap = new Map(cachedContents.map((c) => [c.id, c.isOtt]));
+          filtered = filtered.filter((item) => !ottMap.get(String(item.id)));
           return res.json(filtered);
         } catch (error) {
           extraParams.sort_by = "popularity.desc";
@@ -712,7 +932,10 @@ const getTVPopular = async (req, res) => {
 
 const getTVTopRated = async (req, res) => {
   try {
-    const results = await fetchIndianTV(req, { sort_by: "vote_average.desc", "vote_count.gte": 5 });
+    const results = await fetchIndianTV(req, {
+      sort_by: "vote_average.desc",
+      "vote_count.gte": 5,
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getTVTopRated:", error.message);
@@ -722,7 +945,10 @@ const getTVTopRated = async (req, res) => {
 
 const getIndianDrama = async (req, res) => {
   try {
-    const results = await fetchIndianTV(req, { with_genres: "18", sort_by: "popularity.desc" });
+    const results = await fetchIndianTV(req, {
+      with_genres: "18",
+      sort_by: "popularity.desc",
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getIndianDrama:", error.message);
@@ -732,7 +958,10 @@ const getIndianDrama = async (req, res) => {
 
 const getIndianComedy = async (req, res) => {
   try {
-    const results = await fetchIndianTV(req, { with_genres: "35", sort_by: "popularity.desc" });
+    const results = await fetchIndianTV(req, {
+      with_genres: "35",
+      sort_by: "popularity.desc",
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getIndianComedy:", error.message);
@@ -742,7 +971,10 @@ const getIndianComedy = async (req, res) => {
 
 const getIndianCrime = async (req, res) => {
   try {
-    const results = await fetchIndianTV(req, { with_genres: "80", sort_by: "popularity.desc" });
+    const results = await fetchIndianTV(req, {
+      with_genres: "80",
+      sort_by: "popularity.desc",
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getIndianCrime:", error.message);
@@ -752,7 +984,10 @@ const getIndianCrime = async (req, res) => {
 
 const getIndianThriller = async (req, res) => {
   try {
-    const results = await fetchIndianTV(req, { with_genres: "9648", sort_by: "popularity.desc" });
+    const results = await fetchIndianTV(req, {
+      with_genres: "9648",
+      sort_by: "popularity.desc",
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getIndianThriller:", error.message);
@@ -762,7 +997,10 @@ const getIndianThriller = async (req, res) => {
 
 const getIndianReality = async (req, res) => {
   try {
-    const results = await fetchIndianTV(req, { with_genres: "10764", sort_by: "popularity.desc" });
+    const results = await fetchIndianTV(req, {
+      with_genres: "10764",
+      sort_by: "popularity.desc",
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getIndianReality:", error.message);
@@ -776,7 +1014,7 @@ const getTVHiddenGems = async (req, res) => {
       sort_by: "vote_average.desc",
       "vote_count.gte": 5,
       "popularity.lte": 40,
-      "popularity.gte": 1
+      "popularity.gte": 1,
     });
     res.json(results);
   } catch (error) {
@@ -791,15 +1029,20 @@ const getTrendingInternational = async (req, res) => {
     const params = getParams({
       without_origin_country: "IN",
       sort_by: "popularity.desc",
-      page
+      page,
     });
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv`, params);
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/discover/tv`,
+      params,
+    );
     const results = response.data.results || [];
     const filtered = await filterMediaList(results, "tv", req.user);
     res.json(filtered);
   } catch (error) {
     console.error("Error in getTrendingInternational:", error.message);
-    res.status(500).json({ error: "Failed to fetch trending international TV shows" });
+    res
+      .status(500)
+      .json({ error: "Failed to fetch trending international TV shows" });
   }
 };
 
@@ -810,9 +1053,12 @@ const getTopHollywoodShows = async (req, res) => {
       with_origin_country: "US|GB",
       sort_by: "vote_average.desc",
       "vote_count.gte": 200,
-      page
+      page,
     });
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv`, params);
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/discover/tv`,
+      params,
+    );
     const results = response.data.results || [];
     const filtered = await filterMediaList(results, "tv", req.user);
     res.json(filtered);
@@ -825,8 +1071,15 @@ const getTopHollywoodShows = async (req, res) => {
 const getTVOnTheAir = async (req, res) => {
   try {
     const { page } = req.query;
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/tv/on_the_air`, getParams({ page }));
-    const filtered = await filterMediaList(response.data.results, "tv", req.user);
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/tv/on_the_air`,
+      getParams({ page }),
+    );
+    const filtered = await filterMediaList(
+      response.data.results,
+      "tv",
+      req.user,
+    );
     res.json(filtered);
   } catch (error) {
     console.error("Error in getTVOnTheAir:", error.message);
@@ -842,7 +1095,9 @@ const getTVOnTheAir = async (req, res) => {
 
 const getAnimeTrending = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, true, { sort_by: "popularity.desc" });
+    const results = await fetchMergedAnimation(req, true, {
+      sort_by: "popularity.desc",
+    });
     const enriched = await enrichWithLogos(results, "tv");
     res.json(enriched);
   } catch (error) {
@@ -853,7 +1108,9 @@ const getAnimeTrending = async (req, res) => {
 
 const getAnimePopular = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, true, { sort_by: "popularity.desc" });
+    const results = await fetchMergedAnimation(req, true, {
+      sort_by: "popularity.desc",
+    });
     const enriched = await enrichWithLogos(results, "tv");
     res.json(enriched);
   } catch (error) {
@@ -864,7 +1121,10 @@ const getAnimePopular = async (req, res) => {
 
 const getAnimeTopRated = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, true, { sort_by: "vote_average.desc", "vote_count.gte": 10 });
+    const results = await fetchMergedAnimation(req, true, {
+      sort_by: "vote_average.desc",
+      "vote_count.gte": 10,
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getAnimeTopRated:", error.message);
@@ -874,7 +1134,9 @@ const getAnimeTopRated = async (req, res) => {
 
 const getAnimeHindiDub = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, true, { sort_by: "popularity.desc" });
+    const results = await fetchMergedAnimation(req, true, {
+      sort_by: "popularity.desc",
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getAnimeHindiDub:", error.message);
@@ -884,7 +1146,9 @@ const getAnimeHindiDub = async (req, res) => {
 
 const getAnimeEnglishDub = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, true, { sort_by: "popularity.desc" });
+    const results = await fetchMergedAnimation(req, true, {
+      sort_by: "popularity.desc",
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getAnimeEnglishDub:", error.message);
@@ -894,7 +1158,10 @@ const getAnimeEnglishDub = async (req, res) => {
 
 const getAnimeSubbed = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, true, { sort_by: "vote_average.desc", "vote_count.gte": 10 });
+    const results = await fetchMergedAnimation(req, true, {
+      sort_by: "vote_average.desc",
+      "vote_count.gte": 10,
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getAnimeSubbed:", error.message);
@@ -908,7 +1175,7 @@ const getAnimeHiddenGems = async (req, res) => {
       sort_by: "vote_average.desc",
       "vote_count.gte": 5,
       "popularity.lte": 40,
-      "popularity.gte": 1
+      "popularity.gte": 1,
     });
     res.json(results);
   } catch (error) {
@@ -921,7 +1188,7 @@ const getAnimeEditorsPicks = async (req, res) => {
   try {
     const results = await fetchMergedAnimation(req, true, {
       sort_by: "vote_average.desc",
-      "vote_count.gte": 50
+      "vote_count.gte": 50,
     });
     res.json(results);
   } catch (error) {
@@ -938,7 +1205,9 @@ const getAnimeEditorsPicks = async (req, res) => {
 
 const getCartoonTrending = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, false, { sort_by: "popularity.desc" });
+    const results = await fetchMergedAnimation(req, false, {
+      sort_by: "popularity.desc",
+    });
     const enriched = await enrichWithLogos(results, "tv");
     res.json(enriched);
   } catch (error) {
@@ -949,7 +1218,9 @@ const getCartoonTrending = async (req, res) => {
 
 const getCartoonPopular = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, false, { sort_by: "popularity.desc" });
+    const results = await fetchMergedAnimation(req, false, {
+      sort_by: "popularity.desc",
+    });
     const enriched = await enrichWithLogos(results, "tv");
     res.json(enriched);
   } catch (error) {
@@ -960,7 +1231,10 @@ const getCartoonPopular = async (req, res) => {
 
 const getCartoonTopRated = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, false, { sort_by: "vote_average.desc", "vote_count.gte": 10 });
+    const results = await fetchMergedAnimation(req, false, {
+      sort_by: "vote_average.desc",
+      "vote_count.gte": 10,
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getCartoonTopRated:", error.message);
@@ -970,7 +1244,9 @@ const getCartoonTopRated = async (req, res) => {
 
 const getCartoonHindiDubbed = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, false, { with_original_language: "hi" });
+    const results = await fetchMergedAnimation(req, false, {
+      with_original_language: "hi",
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getCartoonHindiDubbed:", error.message);
@@ -980,7 +1256,9 @@ const getCartoonHindiDubbed = async (req, res) => {
 
 const getCartoonEnglish = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, false, { with_original_language: "en" });
+    const results = await fetchMergedAnimation(req, false, {
+      with_original_language: "en",
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getCartoonEnglish:", error.message);
@@ -990,7 +1268,9 @@ const getCartoonEnglish = async (req, res) => {
 
 const getCartoonMultiAudio = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, false, { sort_by: "popularity.desc" });
+    const results = await fetchMergedAnimation(req, false, {
+      sort_by: "popularity.desc",
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getCartoonMultiAudio:", error.message);
@@ -1000,7 +1280,10 @@ const getCartoonMultiAudio = async (req, res) => {
 
 const getCartoonCollection = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, false, { sort_by: "vote_average.desc", "vote_count.gte": 50 });
+    const results = await fetchMergedAnimation(req, false, {
+      sort_by: "vote_average.desc",
+      "vote_count.gte": 50,
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getCartoonCollection:", error.message);
@@ -1010,7 +1293,9 @@ const getCartoonCollection = async (req, res) => {
 
 const getCartoonAdventure = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, false, { with_genres: "16,12" });
+    const results = await fetchMergedAnimation(req, false, {
+      with_genres: "16,12",
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getCartoonAdventure:", error.message);
@@ -1020,7 +1305,9 @@ const getCartoonAdventure = async (req, res) => {
 
 const getCartoonComedy = async (req, res) => {
   try {
-    const results = await fetchMergedAnimation(req, false, { with_genres: "16,35" });
+    const results = await fetchMergedAnimation(req, false, {
+      with_genres: "16,35",
+    });
     res.json(results);
   } catch (error) {
     console.error("Error in getCartoonComedy:", error.message);
@@ -1034,7 +1321,7 @@ const getCartoonHiddenGems = async (req, res) => {
       sort_by: "vote_average.desc",
       "vote_count.gte": 5,
       "popularity.lte": 40,
-      "popularity.gte": 1
+      "popularity.gte": 1,
     });
     res.json(results);
   } catch (error) {
@@ -1047,7 +1334,7 @@ const getCartoonEditorsPicks = async (req, res) => {
   try {
     const results = await fetchMergedAnimation(req, false, {
       sort_by: "vote_average.desc",
-      "vote_count.gte": 50
+      "vote_count.gte": 50,
     });
     res.json(results);
   } catch (error) {
@@ -1064,7 +1351,10 @@ const getCartoonEditorsPicks = async (req, res) => {
 
 const getMovieGenres = async (req, res) => {
   try {
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/genre/movie/list`, getParams({ language: "en-US" }));
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/genre/movie/list`,
+      getParams({ language: "en-US" }),
+    );
     res.json(response.data.genres);
   } catch (error) {
     console.error("Error in getMovieGenres:", error.message);
@@ -1074,7 +1364,10 @@ const getMovieGenres = async (req, res) => {
 
 const getTVGenres = async (req, res) => {
   try {
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/genre/tv/list`, getParams({ language: "en-US" }));
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/genre/tv/list`,
+      getParams({ language: "en-US" }),
+    );
     res.json(response.data.genres);
   } catch (error) {
     console.error("Error in getTVGenres:", error.message);
@@ -1093,8 +1386,15 @@ const discoverMovies = async (req, res) => {
     const { genre, page = 1, ...extra } = req.query;
     const params = { page, language: "en-US", ...extra };
     if (genre) params.with_genres = genre;
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/discover/movie`, getParams(params));
-    response.data.results = await filterMediaList(response.data.results, "movie", req.user);
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/discover/movie`,
+      getParams(params),
+    );
+    response.data.results = await filterMediaList(
+      response.data.results,
+      "movie",
+      req.user,
+    );
     res.json(response.data);
   } catch (error) {
     console.error("Error in discoverMovies:", error.message);
@@ -1107,8 +1407,15 @@ const discoverTV = async (req, res) => {
     const { genre, page = 1, ...extra } = req.query;
     const params = { page, language: "en-US", ...extra };
     if (genre) params.with_genres = genre;
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv`, getParams(params));
-    response.data.results = await filterMediaList(response.data.results, "tv", req.user);
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/discover/tv`,
+      getParams(params),
+    );
+    response.data.results = await filterMediaList(
+      response.data.results,
+      "tv",
+      req.user,
+    );
     res.json(response.data);
   } catch (error) {
     console.error("Error in discoverTV:", error.message);
@@ -1120,7 +1427,10 @@ const discoverAnime = async (req, res) => {
   try {
     const { genre, ...extra } = req.query;
     const genres = genre ? `16,${genre}` : "16";
-    const results = await fetchMergedAnimation(req, true, { ...extra, with_genres: genres });
+    const results = await fetchMergedAnimation(req, true, {
+      ...extra,
+      with_genres: genres,
+    });
     res.json({ results });
   } catch (error) {
     console.error("Error in discoverAnime:", error.message);
@@ -1132,7 +1442,10 @@ const discoverCartoon = async (req, res) => {
   try {
     const { genre, ...extra } = req.query;
     const genres = genre ? `16,${genre}` : "16";
-    const results = await fetchMergedAnimation(req, false, { ...extra, with_genres: genres });
+    const results = await fetchMergedAnimation(req, false, {
+      ...extra,
+      with_genres: genres,
+    });
     res.json({ results });
   } catch (error) {
     console.error("Error in discoverCartoon:", error.message);
@@ -1150,8 +1463,15 @@ const searchMovies = async (req, res) => {
   try {
     const { query, page = 1 } = req.query;
     if (!query) return res.json({ results: [], total_pages: 0 });
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/search/movie`, getParams({ query: query.trim(), page, language: "en-US" }));
-    response.data.results = await filterMediaList(response.data.results, "movie", req.user);
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/search/movie`,
+      getParams({ query: query.trim(), page, language: "en-US" }),
+    );
+    response.data.results = await filterMediaList(
+      response.data.results,
+      "movie",
+      req.user,
+    );
     res.json(response.data);
   } catch (error) {
     console.error("Error in searchMovies:", error.message);
@@ -1163,16 +1483,21 @@ const searchTV = async (req, res) => {
   try {
     const { query, page = 1 } = req.query;
     if (!query) return res.json({ results: [], total_pages: 0 });
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/search/tv`, getParams({ query: query.trim(), page, language: "en-US" }));
-    let tvResults = (response.data.results || []).filter(item => !(item.genre_ids && item.genre_ids.includes(16)));
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/search/tv`,
+      getParams({ query: query.trim(), page, language: "en-US" }),
+    );
+    let tvResults = (response.data.results || []).filter(
+      (item) => !(item.genre_ids && item.genre_ids.includes(16)),
+    );
     tvResults = await filterMediaList(tvResults, "tv", req.user);
-    const ids = tvResults.map(item => String(item.id));
+    const ids = tvResults.map((item) => String(item.id));
     const cachedContents = await Content.find({ id: { $in: ids }, type: "tv" });
-    const ottMap = new Map(cachedContents.map(c => [c.id, c.isOtt]));
-    tvResults = tvResults.filter(item => !ottMap.get(String(item.id)));
+    const ottMap = new Map(cachedContents.map((c) => [c.id, c.isOtt]));
+    tvResults = tvResults.filter((item) => !ottMap.get(String(item.id)));
     res.json({
       results: tvResults,
-      total_pages: response.data.total_pages
+      total_pages: response.data.total_pages,
     });
   } catch (error) {
     console.error("Error in searchTV:", error.message);
@@ -1184,16 +1509,24 @@ const searchWebSeries = async (req, res) => {
   try {
     const { query, page = 1 } = req.query;
     if (!query) return res.json({ results: [], total_pages: 0 });
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/search/tv`, getParams({ query: query.trim(), page, language: "en-US" }));
-    let tvResults = (response.data.results || []).filter(item => !(item.genre_ids && item.genre_ids.includes(16)));
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/search/tv`,
+      getParams({ query: query.trim(), page, language: "en-US" }),
+    );
+    let tvResults = (response.data.results || []).filter(
+      (item) => !(item.genre_ids && item.genre_ids.includes(16)),
+    );
     tvResults = await filterMediaList(tvResults, "web-series", req.user);
-    const ids = tvResults.map(item => String(item.id));
-    const cachedContents = await Content.find({ id: { $in: ids }, type: "web-series" });
-    const ottMap = new Map(cachedContents.map(c => [c.id, c.isOtt]));
-    tvResults = tvResults.filter(item => ottMap.get(String(item.id)));
+    const ids = tvResults.map((item) => String(item.id));
+    const cachedContents = await Content.find({
+      id: { $in: ids },
+      type: "web-series",
+    });
+    const ottMap = new Map(cachedContents.map((c) => [c.id, c.isOtt]));
+    tvResults = tvResults.filter((item) => ottMap.get(String(item.id)));
     res.json({
       results: tvResults,
-      total_pages: response.data.total_pages
+      total_pages: response.data.total_pages,
     });
   } catch (error) {
     console.error("Error in searchWebSeries:", error.message);
@@ -1206,17 +1539,34 @@ const searchAnime = async (req, res) => {
     const { query, page = 1 } = req.query;
     if (!query) return res.json({ results: [], total_pages: 0 });
     const [movieRes, tvRes] = await Promise.all([
-      fetchWithRetry(`${TMDB_BASE_URL}/search/movie`, getParams({ query: query.trim(), page, language: "en-US" })).catch(() => ({ data: { results: [] } })),
-      fetchWithRetry(`${TMDB_BASE_URL}/search/tv`, getParams({ query: query.trim(), page, language: "en-US" })).catch(() => ({ data: { results: [] } }))
+      fetchWithRetry(
+        `${TMDB_BASE_URL}/search/movie`,
+        getParams({ query: query.trim(), page, language: "en-US" }),
+      ).catch(() => ({ data: { results: [] } })),
+      fetchWithRetry(
+        `${TMDB_BASE_URL}/search/tv`,
+        getParams({ query: query.trim(), page, language: "en-US" }),
+      ).catch(() => ({ data: { results: [] } })),
     ]);
-    const movies = (movieRes.data.results || []).map(m => ({ ...m, media_type: "movie" }));
-    const tvs = (tvRes.data.results || []).map(t => ({ ...t, media_type: "tv" }));
-    const merged = [...movies, ...tvs].filter(item => item.genre_ids && item.genre_ids.includes(16));
+    const movies = (movieRes.data.results || []).map((m) => ({
+      ...m,
+      media_type: "movie",
+    }));
+    const tvs = (tvRes.data.results || []).map((t) => ({
+      ...t,
+      media_type: "tv",
+    }));
+    const merged = [...movies, ...tvs].filter(
+      (item) => item.genre_ids && item.genre_ids.includes(16),
+    );
     const filtered = filterAnime(merged);
     const ageFiltered = await filterMediaList(filtered, null, req.user);
     res.json({
       results: ageFiltered,
-      total_pages: Math.max(movieRes.data.total_pages || 1, tvRes.data.total_pages || 1)
+      total_pages: Math.max(
+        movieRes.data.total_pages || 1,
+        tvRes.data.total_pages || 1,
+      ),
     });
   } catch (error) {
     console.error("Error in searchAnime:", error.message);
@@ -1229,17 +1579,34 @@ const searchCartoon = async (req, res) => {
     const { query, page = 1 } = req.query;
     if (!query) return res.json({ results: [], total_pages: 0 });
     const [movieRes, tvRes] = await Promise.all([
-      fetchWithRetry(`${TMDB_BASE_URL}/search/movie`, getParams({ query: query.trim(), page, language: "en-US" })).catch(() => ({ data: { results: [] } })),
-      fetchWithRetry(`${TMDB_BASE_URL}/search/tv`, getParams({ query: query.trim(), page, language: "en-US" })).catch(() => ({ data: { results: [] } }))
+      fetchWithRetry(
+        `${TMDB_BASE_URL}/search/movie`,
+        getParams({ query: query.trim(), page, language: "en-US" }),
+      ).catch(() => ({ data: { results: [] } })),
+      fetchWithRetry(
+        `${TMDB_BASE_URL}/search/tv`,
+        getParams({ query: query.trim(), page, language: "en-US" }),
+      ).catch(() => ({ data: { results: [] } })),
     ]);
-    const movies = (movieRes.data.results || []).map(m => ({ ...m, media_type: "movie" }));
-    const tvs = (tvRes.data.results || []).map(t => ({ ...t, media_type: "tv" }));
-    const merged = [...movies, ...tvs].filter(item => item.genre_ids && item.genre_ids.includes(16));
+    const movies = (movieRes.data.results || []).map((m) => ({
+      ...m,
+      media_type: "movie",
+    }));
+    const tvs = (tvRes.data.results || []).map((t) => ({
+      ...t,
+      media_type: "tv",
+    }));
+    const merged = [...movies, ...tvs].filter(
+      (item) => item.genre_ids && item.genre_ids.includes(16),
+    );
     const filtered = filterCartoons(merged);
     const ageFiltered = await filterMediaList(filtered, null, req.user);
     res.json({
       results: ageFiltered,
-      total_pages: Math.max(movieRes.data.total_pages || 1, tvRes.data.total_pages || 1)
+      total_pages: Math.max(
+        movieRes.data.total_pages || 1,
+        tvRes.data.total_pages || 1,
+      ),
     });
   } catch (error) {
     console.error("Error in searchCartoon:", error.message);
@@ -1251,7 +1618,7 @@ const getCartoonDetails = async (req, res) => {
   try {
     const { id: rawId } = req.params;
     let id = rawId;
-    
+
     if (!/^\d+$/.test(rawId)) {
       try {
         id = await resolveSlugToId(rawId, "tv");
@@ -1259,20 +1626,28 @@ const getCartoonDetails = async (req, res) => {
         id = await resolveSlugToId(rawId, "movie");
       }
     }
-    
+
     let mediaData;
     let isTv = true;
     try {
       const response = await fetchWithRetry(
         `${TMDB_BASE_URL}/tv/${id}`,
-        getParams({ append_to_response: "videos,images,credits,similar,recommendations,translations", language: "en-US" })
+        getParams({
+          append_to_response:
+            "videos,images,credits,similar,recommendations,translations",
+          language: "en-US",
+        }),
       );
       mediaData = response.data;
     } catch (err) {
       isTv = false;
       const response = await fetchWithRetry(
         `${TMDB_BASE_URL}/movie/${id}`,
-        getParams({ append_to_response: "videos,images,credits,similar,recommendations,translations", language: "en-US" })
+        getParams({
+          append_to_response:
+            "videos,images,credits,similar,recommendations,translations",
+          language: "en-US",
+        }),
       );
       mediaData = response.data;
     }
@@ -1280,7 +1655,9 @@ const getCartoonDetails = async (req, res) => {
     const type = isTv ? "tv" : "movie";
     const rating = await getOrFetchContentRating(id, type);
     if (isAccessDenied(rating, req.user)) {
-      return res.status(403).json({ error: "Age Restricted", isAdultContent: true });
+      return res
+        .status(403)
+        .json({ error: "Age Restricted", isAdultContent: true });
     }
 
     // Extract available audio languages from translations
@@ -1307,10 +1684,18 @@ const getCartoonDetails = async (req, res) => {
     mediaData.available_audio_languages = availableLanguages;
 
     if (mediaData.similar && mediaData.similar.results) {
-      mediaData.similar.results = await filterMediaList(mediaData.similar.results, type, req.user);
+      mediaData.similar.results = await filterMediaList(
+        mediaData.similar.results,
+        type,
+        req.user,
+      );
     }
     if (mediaData.recommendations && mediaData.recommendations.results) {
-      mediaData.recommendations.results = await filterMediaList(mediaData.recommendations.results, type, req.user);
+      mediaData.recommendations.results = await filterMediaList(
+        mediaData.recommendations.results,
+        type,
+        req.user,
+      );
     }
 
     delete mediaData.translations;
@@ -1329,12 +1714,18 @@ const getMovieDetails = async (req, res) => {
     const id = await resolveSlugToId(rawId, "movie");
     const rating = await getOrFetchContentRating(id, "movie");
     if (isAccessDenied(rating, req.user)) {
-      return res.status(403).json({ error: "Age Restricted", isAdultContent: true });
+      return res
+        .status(403)
+        .json({ error: "Age Restricted", isAdultContent: true });
     }
 
     const response = await fetchWithRetry(
       `${TMDB_BASE_URL}/movie/${id}`,
-      getParams({ append_to_response: "videos,images,credits,similar,recommendations,translations", language: "en-US" })
+      getParams({
+        append_to_response:
+          "videos,images,credits,similar,recommendations,translations",
+        language: "en-US",
+      }),
     );
 
     // Extract available audio languages from translations
@@ -1362,10 +1753,21 @@ const getMovieDetails = async (req, res) => {
     response.data.available_audio_languages = availableLanguages;
 
     if (response.data.similar && response.data.similar.results) {
-      response.data.similar.results = await filterMediaList(response.data.similar.results, "movie", req.user);
+      response.data.similar.results = await filterMediaList(
+        response.data.similar.results,
+        "movie",
+        req.user,
+      );
     }
-    if (response.data.recommendations && response.data.recommendations.results) {
-      response.data.recommendations.results = await filterMediaList(response.data.recommendations.results, "movie", req.user);
+    if (
+      response.data.recommendations &&
+      response.data.recommendations.results
+    ) {
+      response.data.recommendations.results = await filterMediaList(
+        response.data.recommendations.results,
+        "movie",
+        req.user,
+      );
     }
 
     // Clean up translations from response to reduce payload
@@ -1384,12 +1786,18 @@ const getTVDetails = async (req, res) => {
     const id = await resolveSlugToId(rawId, "tv");
     const rating = await getOrFetchContentRating(id, "tv");
     if (isAccessDenied(rating, req.user)) {
-      return res.status(403).json({ error: "Age Restricted", isAdultContent: true });
+      return res
+        .status(403)
+        .json({ error: "Age Restricted", isAdultContent: true });
     }
 
     const response = await fetchWithRetry(
       `${TMDB_BASE_URL}/tv/${id}`,
-      getParams({ append_to_response: "videos,images,credits,similar,recommendations,translations", language: "en-US" })
+      getParams({
+        append_to_response:
+          "videos,images,credits,similar,recommendations,translations",
+        language: "en-US",
+      }),
     );
 
     // Extract available audio languages from translations
@@ -1417,10 +1825,21 @@ const getTVDetails = async (req, res) => {
     response.data.available_audio_languages = availableLanguages;
 
     if (response.data.similar && response.data.similar.results) {
-      response.data.similar.results = await filterMediaList(response.data.similar.results, "tv", req.user);
+      response.data.similar.results = await filterMediaList(
+        response.data.similar.results,
+        "tv",
+        req.user,
+      );
     }
-    if (response.data.recommendations && response.data.recommendations.results) {
-      response.data.recommendations.results = await filterMediaList(response.data.recommendations.results, "tv", req.user);
+    if (
+      response.data.recommendations &&
+      response.data.recommendations.results
+    ) {
+      response.data.recommendations.results = await filterMediaList(
+        response.data.recommendations.results,
+        "tv",
+        req.user,
+      );
     }
 
     // Clean up translations from response to reduce payload
@@ -1438,12 +1857,14 @@ const getTVSeasonDetails = async (req, res) => {
     const { id, season_number } = req.params;
     const rating = await getOrFetchContentRating(id, "tv");
     if (isAccessDenied(rating, req.user)) {
-      return res.status(403).json({ error: "Age Restricted", isAdultContent: true });
+      return res
+        .status(403)
+        .json({ error: "Age Restricted", isAdultContent: true });
     }
 
     const response = await fetchWithRetry(
       `${TMDB_BASE_URL}/tv/${id}/season/${season_number}`,
-      getParams({ language: "en-US" })
+      getParams({ language: "en-US" }),
     );
     res.json(response.data);
   } catch (error) {
@@ -1458,15 +1879,26 @@ const getPersonDetails = async (req, res) => {
     const id = await resolveSlugToId(rawId, "person");
     const response = await fetchWithRetry(
       `${TMDB_BASE_URL}/person/${id}`,
-      getParams({ append_to_response: "images,combined_credits", language: "en-US" })
+      getParams({
+        append_to_response: "images,combined_credits",
+        language: "en-US",
+      }),
     );
 
     if (response.data.combined_credits) {
       if (response.data.combined_credits.cast) {
-        response.data.combined_credits.cast = await filterMediaList(response.data.combined_credits.cast, null, req.user);
+        response.data.combined_credits.cast = await filterMediaList(
+          response.data.combined_credits.cast,
+          null,
+          req.user,
+        );
       }
       if (response.data.combined_credits.crew) {
-        response.data.combined_credits.crew = await filterMediaList(response.data.combined_credits.crew, null, req.user);
+        response.data.combined_credits.crew = await filterMediaList(
+          response.data.combined_credits.crew,
+          null,
+          req.user,
+        );
       }
     }
 
@@ -1483,7 +1915,7 @@ const searchPerson = async (req, res) => {
     if (!query) return res.json({ results: [], total_pages: 0 });
     const response = await fetchWithRetry(
       `${TMDB_BASE_URL}/search/person`,
-      getParams({ query: query.trim(), page, language: "en-US" })
+      getParams({ query: query.trim(), page, language: "en-US" }),
     );
     res.json(response.data);
   } catch (error) {
@@ -1497,9 +1929,17 @@ const getKoreanDramas = async (req, res) => {
     const { page } = req.query;
     const response = await fetchWithRetry(
       `${TMDB_BASE_URL}/discover/tv`,
-      getParams({ with_original_language: "ko", sort_by: "popularity.desc", page: page || 1 })
+      getParams({
+        with_original_language: "ko",
+        sort_by: "popularity.desc",
+        page: page || 1,
+      }),
     );
-    const filtered = await filterMediaList(response.data.results, "tv", req.user);
+    const filtered = await filterMediaList(
+      response.data.results,
+      "tv",
+      req.user,
+    );
     res.json(filtered);
   } catch (error) {
     console.error("Error in getKoreanDramas:", error.message);
@@ -1516,7 +1956,7 @@ const getHiddenGems = async (req, res) => {
       "vote_count.gte": 150,
       "popularity.lte": 55,
       "popularity.gte": 10,
-      page
+      page,
     };
 
     if (type === "tv") {
@@ -1526,7 +1966,7 @@ const getHiddenGems = async (req, res) => {
         "vote_count.gte": 150,
         "popularity.lte": 55,
         "popularity.gte": 10,
-        page
+        page,
       };
     } else if (type === "anime") {
       url = `${TMDB_BASE_URL}/discover/tv`;
@@ -1536,12 +1976,16 @@ const getHiddenGems = async (req, res) => {
         "popularity.lte": 55,
         "popularity.gte": 5,
         with_genres: "16",
-        page
+        page,
       };
     }
 
     const response = await fetchWithRetry(url, getParams(params));
-    const filtered = await filterMediaList(response.data.results, type, req.user);
+    const filtered = await filterMediaList(
+      response.data.results,
+      type,
+      req.user,
+    );
     res.json(filtered);
   } catch (error) {
     console.error("Error in getHiddenGems:", error.message);
@@ -1556,7 +2000,7 @@ const getEditorsPicks = async (req, res) => {
     let params = {
       sort_by: "vote_average.desc",
       "vote_count.gte": 8000,
-      page
+      page,
     };
 
     if (type === "tv") {
@@ -1564,7 +2008,7 @@ const getEditorsPicks = async (req, res) => {
       params = {
         sort_by: "vote_average.desc",
         "vote_count.gte": 1000,
-        page
+        page,
       };
     } else if (type === "anime") {
       url = `${TMDB_BASE_URL}/discover/tv`;
@@ -1572,12 +2016,16 @@ const getEditorsPicks = async (req, res) => {
         sort_by: "vote_average.desc",
         "vote_count.gte": 500,
         with_genres: "16",
-        page
+        page,
       };
     }
 
     const response = await fetchWithRetry(url, getParams(params));
-    const filtered = await filterMediaList(response.data.results, type, req.user);
+    const filtered = await filterMediaList(
+      response.data.results,
+      type,
+      req.user,
+    );
     res.json(filtered);
   } catch (error) {
     console.error("Error in getEditorsPicks:", error.message);
@@ -1593,7 +2041,7 @@ const getAwardWinning = async (req, res) => {
       sort_by: "vote_average.desc",
       "vote_count.gte": 4000,
       "vote_average.gte": 8.0,
-      page
+      page,
     };
 
     if (type === "tv") {
@@ -1602,7 +2050,7 @@ const getAwardWinning = async (req, res) => {
         sort_by: "vote_average.desc",
         "vote_count.gte": 1000,
         "vote_average.gte": 8.0,
-        page
+        page,
       };
     } else if (type === "anime") {
       url = `${TMDB_BASE_URL}/discover/tv`;
@@ -1611,12 +2059,16 @@ const getAwardWinning = async (req, res) => {
         "vote_count.gte": 300,
         "vote_average.gte": 8.0,
         with_genres: "16",
-        page
+        page,
       };
     }
 
     const response = await fetchWithRetry(url, getParams(params));
-    const filtered = await filterMediaList(response.data.results, type, req.user);
+    const filtered = await filterMediaList(
+      response.data.results,
+      type,
+      req.user,
+    );
     res.json(filtered);
   } catch (error) {
     console.error("Error in getAwardWinning:", error.message);
@@ -1628,48 +2080,81 @@ const getPersonalizedRecommendations = async (req, res) => {
   try {
     const { type = "movie", page = 1 } = req.query;
     // Default fallbacks: SpongeBob for cartoon/tv, Fullmetal for anime, Inception for movie
-    let referenceId = type === "anime" ? "31911" : (type === "cartoon" ? "1877" : (type === "tv" ? "1399" : "27205"));
+    let referenceId =
+      type === "anime"
+        ? "31911"
+        : type === "cartoon"
+          ? "1877"
+          : type === "tv"
+            ? "1399"
+            : "27205";
     let referenceType = type === "anime" || type === "cartoon" ? "tv" : type;
 
     if (req.user) {
       const User = require("../models/User.model");
       const user = await User.findById(req.user._id);
-      
-      const watchlistKey = type === "movie" ? "movie" : (type === "tv" ? "tv" : (type === "anime" ? "anime" : "cartoon"));
-      const watchlistArray = (user.watchlist && user.watchlist[watchlistKey]) || [];
-      const filteredFavs = (user.favorites || []).filter(item => item.type === type);
+
+      const watchlistKey =
+        type === "movie"
+          ? "movie"
+          : type === "tv"
+            ? "tv"
+            : type === "anime"
+              ? "anime"
+              : "cartoon";
+      const watchlistArray =
+        (user.watchlist && user.watchlist[watchlistKey]) || [];
+      const filteredFavs = (user.favorites || []).filter(
+        (item) => item.type === type,
+      );
       const recentItem = filteredFavs[0] || watchlistArray[0];
 
       if (recentItem) {
         referenceId = recentItem.id;
-        const isTv = !!(recentItem.first_air_date || recentItem.name || recentItem.season || recentItem.episode || recentItem.showId || recentItem.animeId);
+        const isTv = !!(
+          recentItem.first_air_date ||
+          recentItem.name ||
+          recentItem.season ||
+          recentItem.episode ||
+          recentItem.showId ||
+          recentItem.animeId
+        );
         referenceType = isTv ? "tv" : "movie";
       }
     }
 
     const response = await fetchWithRetry(
       `${TMDB_BASE_URL}/${referenceType}/${referenceId}/recommendations`,
-      getParams({ page })
+      getParams({ page }),
     );
     let results = response.data.results || [];
-    
+
     if (type === "anime") {
-      results = results.filter(item => item.genre_ids && item.genre_ids.includes(16));
+      results = results.filter(
+        (item) => item.genre_ids && item.genre_ids.includes(16),
+      );
     } else if (type === "cartoon") {
-      results = results.filter(item => {
+      results = results.filter((item) => {
         const isAnimation = item.genre_ids && item.genre_ids.includes(16);
-        const isJapanese = item.original_language === "ja" || (item.origin_country && item.origin_country.includes("JP"));
+        const isJapanese =
+          item.original_language === "ja" ||
+          (item.origin_country && item.origin_country.includes("JP"));
         return isAnimation && !isJapanese;
       });
     } else if (type === "tv") {
-      results = results.filter(item => !item.genre_ids || !item.genre_ids.includes(16));
+      results = results.filter(
+        (item) => !item.genre_ids || !item.genre_ids.includes(16),
+      );
     }
     let filtered = await filterMediaList(results, type, req.user);
     if (type === "tv") {
-      const ids = filtered.map(item => String(item.id));
-      const cachedContents = await Content.find({ id: { $in: ids }, type: "tv" });
-      const ottMap = new Map(cachedContents.map(c => [c.id, c.isOtt]));
-      filtered = filtered.filter(item => !ottMap.get(String(item.id)));
+      const ids = filtered.map((item) => String(item.id));
+      const cachedContents = await Content.find({
+        id: { $in: ids },
+        type: "tv",
+      });
+      const ottMap = new Map(cachedContents.map((c) => [c.id, c.isOtt]));
+      filtered = filtered.filter((item) => !ottMap.get(String(item.id)));
     }
     res.json(filtered);
   } catch (error) {
@@ -1680,21 +2165,46 @@ const getPersonalizedRecommendations = async (req, res) => {
       let fallbackParams = { page };
       if (type === "tv") {
         fallbackUrl = `${TMDB_BASE_URL}/discover/tv`;
-        fallbackParams = { without_genres: "16", without_networks: OTT_NETWORKS_COMMA, page };
+        fallbackParams = {
+          without_genres: "16",
+          without_networks: OTT_NETWORKS_COMMA,
+          page,
+        };
       } else if (type === "anime") {
         fallbackUrl = `${TMDB_BASE_URL}/discover/tv`;
-        fallbackParams = { with_genres: "16", sort_by: "popularity.desc", page };
+        fallbackParams = {
+          with_genres: "16",
+          sort_by: "popularity.desc",
+          page,
+        };
       } else if (type === "cartoon") {
         fallbackUrl = `${TMDB_BASE_URL}/discover/tv`;
-        fallbackParams = { with_genres: "16", without_original_language: "ja", sort_by: "popularity.desc", page };
+        fallbackParams = {
+          with_genres: "16",
+          without_original_language: "ja",
+          sort_by: "popularity.desc",
+          page,
+        };
       }
-      const fallback = await fetchWithRetry(fallbackUrl, getParams(fallbackParams));
-      let filteredFallback = await filterMediaList(fallback.data.results, type, req.user);
+      const fallback = await fetchWithRetry(
+        fallbackUrl,
+        getParams(fallbackParams),
+      );
+      let filteredFallback = await filterMediaList(
+        fallback.data.results,
+        type,
+        req.user,
+      );
       if (type === "tv") {
-        const ids = filteredFallback.map(item => String(item.id));
-        const cachedContents = await Content.find({ id: { $in: ids }, type: "tv" });
-        const ottMap = new Map(cachedContents.map(c => [c.id, c.isOtt]));
-        filteredFallback = filteredFallback.filter(item => !ottMap.get(String(item.id)));
+        const ids = filteredFallback.map((item) => String(item.id));
+        const cachedContents = await Content.find({
+          id: { $in: ids },
+          type: "tv",
+        });
+        const ottMap = new Map(cachedContents.map((c) => [c.id, c.isOtt]));
+        filteredFallback = filteredFallback.filter(
+          (item) => !ottMap.get(String(item.id)),
+        );
       }
       res.json(filteredFallback);
     } catch (err) {
@@ -1707,21 +2217,52 @@ const getBecauseYouWatched = async (req, res) => {
   try {
     const { type = "movie", page = 1 } = req.query;
     // Default fallbacks: SpongeBob for cartoon/tv, Fullmetal for anime, Inception for movie
-    let referenceId = type === "anime" ? "31911" : (type === "cartoon" ? "1877" : (type === "tv" ? "1399" : "27205"));
+    let referenceId =
+      type === "anime"
+        ? "31911"
+        : type === "cartoon"
+          ? "1877"
+          : type === "tv"
+            ? "1399"
+            : "27205";
     let referenceType = type === "anime" || type === "cartoon" ? "tv" : type;
-    let title = type === "anime" ? "Fullmetal Alchemist: Brotherhood" : (type === "cartoon" ? "SpongeBob SquarePants" : (type === "tv" ? "Game of Thrones" : "Inception"));
+    let title =
+      type === "anime"
+        ? "Fullmetal Alchemist: Brotherhood"
+        : type === "cartoon"
+          ? "SpongeBob SquarePants"
+          : type === "tv"
+            ? "Game of Thrones"
+            : "Inception";
 
     if (req.user) {
       const User = require("../models/User.model");
       const user = await User.findById(req.user._id);
-      const continueKey = type === "movie" ? "movie" : (type === "tv" ? "tv" : (type === "anime" ? "anime" : "cartoon"));
-      const continueArray = (user && user.continueWatching && user.continueWatching[continueKey]) || [];
-      
+      const continueKey =
+        type === "movie"
+          ? "movie"
+          : type === "tv"
+            ? "tv"
+            : type === "anime"
+              ? "anime"
+              : "cartoon";
+      const continueArray =
+        (user && user.continueWatching && user.continueWatching[continueKey]) ||
+        [];
+
       if (continueArray.length > 0) {
         const recent = continueArray[0];
         if (recent) {
-          referenceId = recent.movieId || recent.showId || recent.animeId || recent.id;
-          const isTv = !!(recent.season || recent.episode || recent.showId || recent.animeId || type === "tv" || type === "anime");
+          referenceId =
+            recent.movieId || recent.showId || recent.animeId || recent.id;
+          const isTv = !!(
+            recent.season ||
+            recent.episode ||
+            recent.showId ||
+            recent.animeId ||
+            type === "tv" ||
+            type === "anime"
+          );
           referenceType = isTv ? "tv" : "movie";
           title = recent.title || recent.name || "your last watched item";
         }
@@ -1730,39 +2271,55 @@ const getBecauseYouWatched = async (req, res) => {
 
     const response = await fetchWithRetry(
       `${TMDB_BASE_URL}/${referenceType}/${referenceId}/recommendations`,
-      getParams({ page })
+      getParams({ page }),
     );
     let results = response.data.results || [];
-    
+
     if (type === "anime") {
-      results = results.filter(item => item.genre_ids && item.genre_ids.includes(16));
+      results = results.filter(
+        (item) => item.genre_ids && item.genre_ids.includes(16),
+      );
     } else if (type === "cartoon") {
-      results = results.filter(item => {
+      results = results.filter((item) => {
         const isAnimation = item.genre_ids && item.genre_ids.includes(16);
-        const isJapanese = item.original_language === "ja" || (item.origin_country && item.origin_country.includes("JP"));
+        const isJapanese =
+          item.original_language === "ja" ||
+          (item.origin_country && item.origin_country.includes("JP"));
         return isAnimation && !isJapanese;
       });
     } else if (type === "tv") {
-      results = results.filter(item => !item.genre_ids || !item.genre_ids.includes(16));
+      results = results.filter(
+        (item) => !item.genre_ids || !item.genre_ids.includes(16),
+      );
     }
     let filtered = await filterMediaList(results, type, req.user);
     if (type === "tv") {
-      const ids = filtered.map(item => String(item.id));
-      const cachedContents = await Content.find({ id: { $in: ids }, type: "tv" });
-      const ottMap = new Map(cachedContents.map(c => [c.id, c.isOtt]));
-      filtered = filtered.filter(item => !ottMap.get(String(item.id)));
+      const ids = filtered.map((item) => String(item.id));
+      const cachedContents = await Content.find({
+        id: { $in: ids },
+        type: "tv",
+      });
+      const ottMap = new Map(cachedContents.map((c) => [c.id, c.isOtt]));
+      filtered = filtered.filter((item) => !ottMap.get(String(item.id)));
     }
     res.json({
       sourceTitle: title,
-      results: filtered
+      results: filtered,
     });
   } catch (error) {
     console.error("Error in getBecauseYouWatched:", error.message);
     const { type = "movie" } = req.query;
-    let title = type === "anime" ? "Fullmetal Alchemist: Brotherhood" : (type === "cartoon" ? "SpongeBob SquarePants" : (type === "tv" ? "Taarak Mehta Ka Ooltah Chashmah" : "Inception"));
+    let title =
+      type === "anime"
+        ? "Fullmetal Alchemist: Brotherhood"
+        : type === "cartoon"
+          ? "SpongeBob SquarePants"
+          : type === "tv"
+            ? "Taarak Mehta Ka Ooltah Chashmah"
+            : "Inception";
     res.json({
       sourceTitle: title,
-      results: []
+      results: [],
     });
   }
 };
@@ -1775,12 +2332,20 @@ const getAnimeAiringNow = async (req, res) => {
       getParams({
         with_genres: "16",
         sort_by: "popularity.desc",
-        "air_date.gte": new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
-        "air_date.lte": new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
-        page
-      })
+        "air_date.gte": new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)
+          .toISOString()
+          .split("T")[0],
+        "air_date.lte": new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
+          .toISOString()
+          .split("T")[0],
+        page,
+      }),
     );
-    const filtered = await filterMediaList(response.data.results, "anime", req.user);
+    const filtered = await filterMediaList(
+      response.data.results,
+      "anime",
+      req.user,
+    );
     res.json(filtered);
   } catch (error) {
     console.error("Error in getAnimeAiringNow:", error.message);
@@ -1797,10 +2362,14 @@ const getAnimeUpcoming = async (req, res) => {
         with_genres: "16",
         sort_by: "first_air_date.asc",
         "first_air_date.gte": new Date().toISOString().split("T")[0],
-        page
-      })
+        page,
+      }),
     );
-    const filtered = await filterMediaList(response.data.results, "anime", req.user);
+    const filtered = await filterMediaList(
+      response.data.results,
+      "anime",
+      req.user,
+    );
     res.json(filtered);
   } catch (error) {
     console.error("Error in getAnimeUpcoming:", error.message);
@@ -1811,7 +2380,10 @@ const getAnimeUpcoming = async (req, res) => {
 const getPopularPersons = async (req, res) => {
   try {
     const { page = 1 } = req.query;
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/person/popular`, getParams({ page, language: "en-US" }));
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/person/popular`,
+      getParams({ page, language: "en-US" }),
+    );
     res.json(response.data.results);
   } catch (error) {
     console.error("Error in getPopularPersons:", error.message);
@@ -1822,8 +2394,15 @@ const getPopularPersons = async (req, res) => {
 const getTVNewEpisodes = async (req, res) => {
   try {
     const { page = 1 } = req.query;
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/tv/airing_today`, getParams({ page }));
-    const filtered = await filterMediaList(response.data.results, "tv", req.user);
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/tv/airing_today`,
+      getParams({ page }),
+    );
+    const filtered = await filterMediaList(
+      response.data.results,
+      "tv",
+      req.user,
+    );
     res.json(filtered);
   } catch (error) {
     console.error("Error in getTVNewEpisodes:", error.message);
@@ -1839,10 +2418,14 @@ const getAnimeNewlyAdded = async (req, res) => {
       getParams({
         with_genres: "16",
         sort_by: "first_air_date.desc",
-        page
-      })
+        page,
+      }),
     );
-    const filtered = await filterMediaList(response.data.results, "anime", req.user);
+    const filtered = await filterMediaList(
+      response.data.results,
+      "anime",
+      req.user,
+    );
     res.json(filtered);
   } catch (error) {
     console.error("Error in getAnimeNewlyAdded:", error.message);
@@ -1859,10 +2442,14 @@ const getAnimeCollection = async (req, res) => {
         with_genres: "16",
         sort_by: "vote_average.desc",
         "vote_count.gte": 100,
-        page
-      })
+        page,
+      }),
     );
-    const filtered = await filterMediaList(response.data.results, "anime", req.user);
+    const filtered = await filterMediaList(
+      response.data.results,
+      "anime",
+      req.user,
+    );
     res.json(filtered);
   } catch (error) {
     console.error("Error in getAnimeCollection:", error.message);
@@ -1870,12 +2457,21 @@ const getAnimeCollection = async (req, res) => {
   }
 };
 
-const VIDUKI_BASE_URL = (process.env.PLAYER_VIDUKI || "https://www.viduki.net").replace(/\/+$/, "");
-function getPlayerEmbed(server, path) {
+const VIDUKI_BASE_URL = (
+  process.env.PLAYER_VIDUKI || "https://www.viduki.net"
+).replace(/\/+$/, "");
+const {sourceFor: partySource} = require("../party/player");
+function getPlayerEmbed(server = "nxsha", path) {
+  if (server === "nxsha") {
+    return { player: "Nxsha", embedUrl: `https://nxsha.space/embed/${path}` };
+  }
   if (server === "vidsrc") {
     return { player: "VidSrc", embedUrl: `https://vidsrc.mov/embed/${path}` };
   }
-  return { player: "Viduki", embedUrl: `${VIDUKI_BASE_URL}/1/${path}?color=ffc600` };
+  return {
+    player: "Viduki",
+    embedUrl: `${VIDUKI_BASE_URL}/1/${path}?color=ffc600`,
+  };
 }
 
 const getSecureMoviePlayerUrl = async (req, res) => {
@@ -1889,16 +2485,25 @@ const getSecureMoviePlayerUrl = async (req, res) => {
 
     const rating = await getOrFetchContentRating(id, "movie");
     if (isAccessDenied(rating, req.user)) {
-      return res.status(403).json({ error: "Access denied. This content is age restricted.", isAdultContent: true });
+      return res
+        .status(403)
+        .json({
+          error: "Access denied. This content is age restricted.",
+          isAdultContent: true,
+        });
     }
 
-    const { player, embedUrl } = getPlayerEmbed(req.query.server, `movie/${encodeURIComponent(id)}`);
+    const { player, embedUrl } = getPlayerEmbed(
+      req.query.server,
+      `movie/${encodeURIComponent(id)}`,
+    );
 
     res.json({
+      ...(req.user && req.query.party==="1" ? {nativeUrl:partySource({id,type:"movie"})} : {}),
       player,
       embedUrl,
       language: audio,
-      playerUrl: embedUrl // Backward compatibility
+      playerUrl: embedUrl, // Backward compatibility
     });
   } catch (error) {
     console.error("Error in getSecureMoviePlayerUrl:", error.message);
@@ -1912,21 +2517,32 @@ const getSecureTVPlayerUrl = async (req, res) => {
     const { audio = "en" } = req.query;
 
     if (!id || !season || !episode) {
-      return res.status(400).json({ error: "Show ID, season, and episode are required" });
+      return res
+        .status(400)
+        .json({ error: "Show ID, season, and episode are required" });
     }
 
     const rating = await getOrFetchContentRating(id, "tv");
     if (isAccessDenied(rating, req.user)) {
-      return res.status(403).json({ error: "Access denied. This content is age restricted.", isAdultContent: true });
+      return res
+        .status(403)
+        .json({
+          error: "Access denied. This content is age restricted.",
+          isAdultContent: true,
+        });
     }
 
-    const { player, embedUrl } = getPlayerEmbed(req.query.server, `tv/${encodeURIComponent(id)}/${encodeURIComponent(season)}/${encodeURIComponent(episode)}`);
+    const { player, embedUrl } = getPlayerEmbed(
+      req.query.server,
+      `tv/${encodeURIComponent(id)}/${encodeURIComponent(season)}/${encodeURIComponent(episode)}`,
+    );
 
     res.json({
+      ...(req.user && req.query.party==="1" ? {nativeUrl:partySource({id,type:"tv",season,episode})} : {}),
       player,
       embedUrl,
       language: audio,
-      playerUrl: embedUrl // Backward compatibility
+      playerUrl: embedUrl, // Backward compatibility
     });
   } catch (error) {
     console.error("Error in getSecureTVPlayerUrl:", error.message);
@@ -1937,11 +2553,14 @@ const getSecureTVPlayerUrl = async (req, res) => {
 const getAvailableLanguages = async (req, res) => {
   try {
     const { type, id } = req.params;
-    const actualType = (type === "anime" || type === "web-series" || type === "webSeries") ? "tv" : type;
+    const actualType =
+      type === "anime" || type === "web-series" || type === "webSeries"
+        ? "tv"
+        : type;
 
     const response = await fetchWithRetry(
       `${TMDB_BASE_URL}/${actualType}/${id}/translations`,
-      getParams()
+      getParams(),
     );
 
     const languages = [];
@@ -1959,7 +2578,7 @@ const getAvailableLanguages = async (req, res) => {
     // Also fetch the original language from the media details
     const detailResponse = await fetchWithRetry(
       `${TMDB_BASE_URL}/${actualType}/${id}`,
-      getParams()
+      getParams(),
     );
     const origLang = detailResponse.data.original_language;
     if (origLang && !languages.some((l) => l.iso_639_1 === origLang)) {
@@ -1984,18 +2603,34 @@ const getBollywoodMovies = async (req, res) => {
     if (page) {
       const response = await fetchWithRetry(
         `${TMDB_BASE_URL}/discover/movie`,
-        getParams({ with_original_language: "hi", sort_by: "popularity.desc", page })
+        getParams({
+          with_original_language: "hi",
+          sort_by: "popularity.desc",
+          page,
+        }),
       );
-      const filtered = await filterMediaList(response.data.results, "movie", req.user);
+      const filtered = await filterMediaList(
+        response.data.results,
+        "movie",
+        req.user,
+      );
       return res.json(filtered);
     }
     const page1 = await fetchWithRetry(
       `${TMDB_BASE_URL}/discover/movie`,
-      getParams({ with_original_language: "hi", sort_by: "popularity.desc", page: 1 })
+      getParams({
+        with_original_language: "hi",
+        sort_by: "popularity.desc",
+        page: 1,
+      }),
     );
     const page2 = await fetchWithRetry(
       `${TMDB_BASE_URL}/discover/movie`,
-      getParams({ with_original_language: "hi", sort_by: "popularity.desc", page: 2 })
+      getParams({
+        with_original_language: "hi",
+        sort_by: "popularity.desc",
+        page: 2,
+      }),
     );
     const merged = [...page1.data.results, ...page2.data.results];
     const filtered = await filterMediaList(merged, "movie", req.user);
@@ -2012,14 +2647,25 @@ const getTollywoodMovies = async (req, res) => {
     if (page) {
       const teluguPage = await fetchWithRetry(
         `${TMDB_BASE_URL}/discover/movie`,
-        getParams({ with_original_language: "te", sort_by: "popularity.desc", page })
+        getParams({
+          with_original_language: "te",
+          sort_by: "popularity.desc",
+          page,
+        }),
       );
       const tamilPage = await fetchWithRetry(
         `${TMDB_BASE_URL}/discover/movie`,
-        getParams({ with_original_language: "ta", sort_by: "popularity.desc", page })
+        getParams({
+          with_original_language: "ta",
+          sort_by: "popularity.desc",
+          page,
+        }),
       );
       const merged = [];
-      const len = Math.max(teluguPage.data.results.length, tamilPage.data.results.length);
+      const len = Math.max(
+        teluguPage.data.results.length,
+        tamilPage.data.results.length,
+      );
       for (let i = 0; i < len; i++) {
         if (teluguPage.data.results[i]) merged.push(teluguPage.data.results[i]);
         if (tamilPage.data.results[i]) merged.push(tamilPage.data.results[i]);
@@ -2029,14 +2675,25 @@ const getTollywoodMovies = async (req, res) => {
     }
     const teluguPage1 = await fetchWithRetry(
       `${TMDB_BASE_URL}/discover/movie`,
-      getParams({ with_original_language: "te", sort_by: "popularity.desc", page: 1 })
+      getParams({
+        with_original_language: "te",
+        sort_by: "popularity.desc",
+        page: 1,
+      }),
     );
     const tamilPage1 = await fetchWithRetry(
       `${TMDB_BASE_URL}/discover/movie`,
-      getParams({ with_original_language: "ta", sort_by: "popularity.desc", page: 1 })
+      getParams({
+        with_original_language: "ta",
+        sort_by: "popularity.desc",
+        page: 1,
+      }),
     );
     const merged = [];
-    const len = Math.max(teluguPage1.data.results.length, tamilPage1.data.results.length);
+    const len = Math.max(
+      teluguPage1.data.results.length,
+      tamilPage1.data.results.length,
+    );
     for (let i = 0; i < len; i++) {
       if (teluguPage1.data.results[i]) merged.push(teluguPage1.data.results[i]);
       if (tamilPage1.data.results[i]) merged.push(tamilPage1.data.results[i]);
@@ -2055,7 +2712,7 @@ const fetchWebSeries = async (req, extraParams = {}) => {
     without_genres: "16",
     with_networks: OTT_NETWORKS,
     page,
-    ...extraParams
+    ...extraParams,
   });
   const response = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv`, params);
   const results = response.data.results || [];
@@ -2065,10 +2722,18 @@ const fetchWebSeries = async (req, extraParams = {}) => {
 
 const getWebSeriesList = async (req, res) => {
   try {
-    const { category, page = 1, genre, language, country, year, rating } = req.query;
-    
+    const {
+      category,
+      page = 1,
+      genre,
+      language,
+      country,
+      year,
+      rating,
+    } = req.query;
+
     let extraParams = { page };
-    
+
     if (genre) extraParams.with_genres = genre;
     if (language) extraParams.with_original_language = language;
     if (country) extraParams.with_origin_country = country;
@@ -2088,18 +2753,28 @@ const getWebSeriesList = async (req, res) => {
         break;
       case "new-releases":
         extraParams.sort_by = "first_air_date.desc";
-        extraParams["first_air_date.lte"] = new Date().toISOString().split("T")[0];
+        extraParams["first_air_date.lte"] = new Date()
+          .toISOString()
+          .split("T")[0];
         break;
       case "most-watched":
         try {
-          const response = await fetchWithRetry(`${TMDB_BASE_URL}/trending/tv/week`, getParams({ page }));
+          const response = await fetchWithRetry(
+            `${TMDB_BASE_URL}/trending/tv/week`,
+            getParams({ page }),
+          );
           let results = response.data.results || [];
-          results = results.filter(item => !item.genre_ids || !item.genre_ids.includes(16));
+          results = results.filter(
+            (item) => !item.genre_ids || !item.genre_ids.includes(16),
+          );
           let filtered = await filterMediaList(results, "web-series", req.user);
-          const ids = filtered.map(item => String(item.id));
-          const cachedContents = await Content.find({ id: { $in: ids }, type: "web-series" });
-          const ottMap = new Map(cachedContents.map(c => [c.id, c.isOtt]));
-          filtered = filtered.filter(item => ottMap.get(String(item.id)));
+          const ids = filtered.map((item) => String(item.id));
+          const cachedContents = await Content.find({
+            id: { $in: ids },
+            type: "web-series",
+          });
+          const ottMap = new Map(cachedContents.map((c) => [c.id, c.isOtt]));
+          filtered = filtered.filter((item) => ottMap.get(String(item.id)));
           return res.json(filtered);
         } catch (error) {
           extraParams.sort_by = "popularity.desc";
@@ -2165,7 +2840,10 @@ const getWebSeriesList = async (req, res) => {
     }
 
     const results = await fetchWebSeries(req, extraParams);
-    res.json(results);
+    // The Web Series hero uses the first page of trending titles.
+    // Web series use TMDB's TV image endpoint for their title artwork.
+    const includeHeroLogos = category === "trending" && Number(page) === 1;
+    res.json(includeHeroLogos ? await enrichWithLogos(results, "tv") : results);
   } catch (error) {
     console.error("Error in getWebSeriesList:", error.message);
     res.status(500).json({ error: "Failed to fetch web series list" });
@@ -2183,10 +2861,14 @@ const getWebSeriesRecommendations = async (req, res) => {
       const user = await User.findById(req.user._id);
 
       const watchlistArray = (user.watchlist && user.watchlist.webSeries) || [];
-      const continueWatchingArray = (user.continueWatching && user.continueWatching.webSeries) || [];
-      const filteredFavs = (user.favorites || []).filter(item => item.type === "web-series");
-      
-      const recentItem = continueWatchingArray[0] || watchlistArray[0] || filteredFavs[0];
+      const continueWatchingArray =
+        (user.continueWatching && user.continueWatching.webSeries) || [];
+      const filteredFavs = (user.favorites || []).filter(
+        (item) => item.type === "web-series",
+      );
+
+      const recentItem =
+        continueWatchingArray[0] || watchlistArray[0] || filteredFavs[0];
 
       if (recentItem) {
         referenceId = recentItem.id;
@@ -2196,7 +2878,7 @@ const getWebSeriesRecommendations = async (req, res) => {
           without_genres: "16",
           with_networks: OTT_NETWORKS,
           page,
-          sort_by: "popularity.desc"
+          sort_by: "popularity.desc",
         };
         if (user.country && user.country !== "Unknown") {
           params.with_origin_country = user.country;
@@ -2204,34 +2886,53 @@ const getWebSeriesRecommendations = async (req, res) => {
         if (user.preferences?.language) {
           params.with_original_language = user.preferences.language;
         }
-        const response = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv`, getParams(params));
-        const filtered = await filterMediaList(response.data.results, "web-series", req.user);
+        const response = await fetchWithRetry(
+          `${TMDB_BASE_URL}/discover/tv`,
+          getParams(params),
+        );
+        const filtered = await filterMediaList(
+          response.data.results,
+          "web-series",
+          req.user,
+        );
         return res.json(filtered);
       }
     }
 
     const response = await fetchWithRetry(
       `${TMDB_BASE_URL}/${referenceType}/${referenceId}/recommendations`,
-      getParams({ page })
+      getParams({ page }),
     );
     let results = response.data.results || [];
-    results = results.filter(item => !item.genre_ids || !item.genre_ids.includes(16));
+    results = results.filter(
+      (item) => !item.genre_ids || !item.genre_ids.includes(16),
+    );
     let filtered = await filterMediaList(results, "web-series", req.user);
-    const ids = filtered.map(item => String(item.id));
-    const cachedContents = await Content.find({ id: { $in: ids }, type: "web-series" });
-    const ottMap = new Map(cachedContents.map(c => [c.id, c.isOtt]));
-    filtered = filtered.filter(item => ottMap.get(String(item.id)));
+    const ids = filtered.map((item) => String(item.id));
+    const cachedContents = await Content.find({
+      id: { $in: ids },
+      type: "web-series",
+    });
+    const ottMap = new Map(cachedContents.map((c) => [c.id, c.isOtt]));
+    filtered = filtered.filter((item) => ottMap.get(String(item.id)));
     res.json(filtered);
   } catch (error) {
     console.error("Error in getWebSeriesRecommendations:", error.message);
     try {
-      const response = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv`, getParams({
-        without_genres: "16",
-        with_networks: OTT_NETWORKS,
-        sort_by: "popularity.desc",
-        page: req.query.page || 1
-      }));
-      const filtered = await filterMediaList(response.data.results, "web-series", req.user);
+      const response = await fetchWithRetry(
+        `${TMDB_BASE_URL}/discover/tv`,
+        getParams({
+          without_genres: "16",
+          with_networks: OTT_NETWORKS,
+          sort_by: "popularity.desc",
+          page: req.query.page || 1,
+        }),
+      );
+      const filtered = await filterMediaList(
+        response.data.results,
+        "web-series",
+        req.user,
+      );
       res.json(filtered);
     } catch (err) {
       res.status(500).json({ error: "Failed to fetch recommendations" });
@@ -2254,10 +2955,17 @@ const getUpcomingTV = async (req, res) => {
       without_genres: "16", // exclude animation
       page,
     });
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv`, params);
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/discover/tv`,
+      params,
+    );
     const items = response.data.results || [];
     const filtered = await filterMediaList(items, "tv", req.user);
-    return res.json({ results: filtered, page: response.data.page, total_pages: response.data.total_pages });
+    return res.json({
+      results: filtered,
+      page: response.data.page,
+      total_pages: response.data.total_pages,
+    });
   } catch (err) {
     console.error("getUpcomingTV error:", err.message);
     return res.status(500).json({ error: "Failed to fetch upcoming TV shows" });
@@ -2279,13 +2987,22 @@ const getUpcomingWebSeries = async (req, res) => {
       without_genres: "16", // exclude animation
       page,
     });
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv`, params);
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/discover/tv`,
+      params,
+    );
     const items = response.data.results || [];
     const filtered = await filterMediaList(items, "tv", req.user);
-    return res.json({ results: filtered, page: response.data.page, total_pages: response.data.total_pages });
+    return res.json({
+      results: filtered,
+      page: response.data.page,
+      total_pages: response.data.total_pages,
+    });
   } catch (err) {
     console.error("getUpcomingWebSeries error:", err.message);
-    return res.status(500).json({ error: "Failed to fetch upcoming web series" });
+    return res
+      .status(500)
+      .json({ error: "Failed to fetch upcoming web series" });
   }
 };
 
@@ -2304,10 +3021,17 @@ const getUpcomingCartoons = async (req, res) => {
       without_original_language: "ja",
       page,
     });
-    const response = await fetchWithRetry(`${TMDB_BASE_URL}/discover/tv`, params);
+    const response = await fetchWithRetry(
+      `${TMDB_BASE_URL}/discover/tv`,
+      params,
+    );
     const items = filterCartoons(response.data.results || []);
     const filtered = await filterMediaList(items, "tv", req.user);
-    return res.json({ results: filtered, page: response.data.page, total_pages: response.data.total_pages });
+    return res.json({
+      results: filtered,
+      page: response.data.page,
+      total_pages: response.data.total_pages,
+    });
   } catch (err) {
     console.error("getUpcomingCartoons error:", err.message);
     return res.status(500).json({ error: "Failed to fetch upcoming cartoons" });
@@ -2315,6 +3039,8 @@ const getUpcomingCartoons = async (req, res) => {
 };
 
 module.exports = {
+  getOrFetchContentRating,
+  isAccessDenied,
   getBollywoodMovies,
   getTollywoodMovies,
   // Web Series

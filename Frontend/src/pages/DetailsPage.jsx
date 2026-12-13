@@ -594,6 +594,7 @@ const DetailsPage = ({ type: propType }) => {
             {genres.length > 0 && <div className="title-genres">{genres.map(g => <span key={g.id}>{g.name}</span>)}</div>}
             {tagline && <p className="title-tagline">{tagline}</p>}
             <div className={upcoming ? "title-actions" : "title-actions title-actions--released"}>
+                {!upcoming && <Link to={"/watch-party?" + new URLSearchParams({id,type:isMovie?"movie":"tv",title})}>Watch Together</Link>}
                 {/* Play / Upcoming CTA buttons */}
                 {upcoming ? (
                   /* ===== UPCOMING CONTENT UI ===== */
@@ -1285,6 +1286,7 @@ const DetailsPage = ({ type: propType }) => {
           </div>
         }>
           <VideoPlayer
+            onWatchTogether={() => navigate("/watch-party?" + new URLSearchParams({id,type:isMovie?"movie":"tv",title,season:playingVideo.season || 1,episode:playingVideo.episode || 1}))}
             type={playingVideo.type}
             id={id}
             season={playingVideo.season}

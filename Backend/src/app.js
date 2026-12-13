@@ -63,6 +63,7 @@ const features = require('./features');
 app.get('/api/features', features.read);
 app.use(features.enforce);
 
+app.use('/api/watch-party', require('./party/routes'));
 app.use('/api/movies', movieRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);

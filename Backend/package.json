@@ -23,6 +23,7 @@
     "google-auth-library": "^9.15.0",
     "jsonwebtoken": "^9.0.2",
     "libphonenumber-js": "^1.13.18",
+    "livekit-server-sdk": "^2.20.2",
     "mongoose": "^9.4.1",
     "multer": "^2.1.1",
     "nodemailer": "^10.6.6",

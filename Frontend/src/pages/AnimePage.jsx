@@ -187,7 +187,7 @@ const AnimePage = () => {
 
       {/* Continue From Last Episode (Anime banner at the bottom) */}
       {lastSessionItem && (
-        <div className="px-8 md:px-12 py-10 w-full bg-black">
+        <div className="px-8 md:px-12 py-10 w-full  bg-black/80 backdrop-blur-lg border-white/10 ">
           <div className="relative rounded-2xl overflow-hidden border border-white/10 bg-zinc-950/60 shadow-2xl flex flex-col md:flex-row items-center justify-between p-6 sm:p-8 backdrop-blur-xl">
             {/* background thumbnail watermark */}
             <div className="absolute inset-0 opacity-10 pointer-events-none">

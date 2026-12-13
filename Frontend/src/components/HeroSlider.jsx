@@ -10,11 +10,12 @@ import { Autoplay, Navigation, Pagination } from "swiper/modules";
 import { useAuth } from "../context/AuthContext";
 import { isUpcomingContent, formatReleaseDate } from "../utils/releaseUtils";
 
-const HeroSlider = ({ items = [], type = "movie" }) => {
+const HeroSlider = ({ items = [], type = "movie", showFilmstrip = false }) => {
   const [expandedMovie, setExpandedMovie] = useState(null);
   const { user, toggleWatchlist, toggleNotifyMe, isNotifiedFor } = useAuth();
   const navigate = useNavigate();
   const [swiper, setSwiper] = useState(null);
+  const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const hasMultipleSlides = items?.length > 1;
 
@@ -86,7 +87,7 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
     : "";
 
   return (
-    <div className="featured-hero relative w-full h-[100vh] md:h-[85vh] bg-black">
+    <div className="featured-hero relative w-full h-[100vh] md:h-[85vh] bg-black" data-paused={paused}>
       {firstBackdrop && (
         <Helmet>
           <link rel="preload" as="image" href={firstBackdrop} fetchPriority="high" />
@@ -95,7 +96,8 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
       <Swiper
         onSwiper={setSwiper}
         autoplay={{ delay: 8000, disableOnInteraction: false }}
-        pagination={{ clickable: true }}
+        pagination={showFilmstrip ? false : { clickable: true }}
+        onSlideChange={showFilmstrip ? instance => setActiveIndex(instance.realIndex) : undefined}
         modules={[Autoplay, Navigation, Pagination]}
         className="w-full h-full"
       >
@@ -194,8 +196,9 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
                       /* Upcoming: Notify Me + Watchlist + More Info */
                       <>
                         <button
+                          aria-pressed={notified}
                           onClick={() => handleNotifyMe(item)}
-                          className={`cursor-pointer flex items-center gap-2 px-6 py-3 font-bold rounded-xl transition duration-200 active:scale-95 shadow-lg font-[Inter] ${
+                          className={`hero-action-primary cursor-pointer flex items-center gap-2 px-6 py-3 font-bold rounded-xl transition duration-200 active:scale-95 shadow-lg font-[Inter] ${
                             notified
                               ? "bg-violet-600 hover:bg-violet-500 text-white"
                               : "bg-violet-600/20 hover:bg-violet-600/40 border border-violet-500 text-violet-300"
@@ -239,7 +242,7 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
                           to={`/${type}/${generateSlug(item.title || item.name, item.id)}`}
                           state={{ autoplay: true }}
                           aria-label={`Watch ${title} now`}
-                          className="cursor-pointer flex items-center gap-2 bg-[#ffc600] hover:bg-[#e0af00] text-black px-6 py-3 font-bold rounded-xl transition duration-200 active:scale-95 shadow-lg font-[Inter]"
+                          className="hero-action-primary cursor-pointer flex items-center gap-2 bg-[#ffc600] hover:bg-[#e0af00] text-black px-6 py-3 font-bold rounded-xl transition duration-200 active:scale-95 shadow-lg font-[Inter]"
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
                             <path d="M8 5v14l11-7z" />
@@ -303,7 +306,7 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
                   {/* Description (shorter on mobile) */}
                   {item.overview && (
                     <p className="text-xs text-gray-300 leading-relaxed drop-shadow max-w-xs mb-5 line-clamp-2">
-                      {item.overview.slice(0, 100)}...
+                      {item.overview}
                     </p>
                   )}
 
@@ -337,8 +340,9 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
                     {/* Main CTA: Play or Notify Me */}
                     {upcoming ? (
                       <button
+                        aria-pressed={notified}
                         onClick={() => handleNotifyMe(item)}
-                        className={`flex items-center gap-2 px-8 py-3.5 font-bold rounded-full transition duration-200 active:scale-95 shadow-xl font-[Inter] text-sm ${
+                        className={`hero-action-primary flex items-center gap-2 px-8 py-3.5 font-bold rounded-full transition duration-200 active:scale-95 shadow-xl font-[Inter] text-sm ${
                           notified
                             ? "bg-violet-600 text-white"
                             : "bg-violet-600/30 border-2 border-violet-500 text-violet-300"
@@ -353,7 +357,7 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
                       <Link
                         to={`/${type}/${generateSlug(item.title || item.name, item.id)}`}
                         state={{ autoplay: true }}
-                        className="flex items-center gap-2 bg-[#ffc600] hover:bg-[#e0af00] text-black px-8 py-3.5 font-bold rounded-full transition duration-200 active:scale-95 shadow-xl font-[Inter] text-sm"
+                        className="hero-action-primary flex items-center gap-2 bg-[#ffc600] hover:bg-[#e0af00] text-black px-8 py-3.5 font-bold rounded-full transition duration-200 active:scale-95 shadow-xl font-[Inter] text-sm"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
                           <path d="M8 5v14l11-7z" />
@@ -384,7 +388,26 @@ const HeroSlider = ({ items = [], type = "movie" }) => {
         })}
       </Swiper>
 
-      {hasMultipleSlides && (
+      {showFilmstrip && hasMultipleSlides && (
+        <nav className="home-filmstrip" aria-label="Featured movies">
+          {heroItems.map((film, index) => {
+            const name = film.title || film.name || "Untitled";
+            const image = film.backdrop_path || film.poster_path;
+            return (
+              <button key={film.id} type="button" className="home-filmstrip__frame"
+                aria-label={`Show ${name}`} aria-current={activeIndex === index ? "true" : undefined}
+                title={name} onClick={() => swiper?.slideTo(index)}>
+                {image ? <img src={`https://image.tmdb.org/t/p/w185${image}`} alt="" /> : <i className="ri-film-line" aria-hidden="true" />}
+              </button>
+            );
+          })}
+          <button type="button" className="home-filmstrip__pause"
+            aria-label={paused ? "Resume slideshow" : "Pause slideshow"} onClick={() => setPaused(value => !value)}>
+            <i className={paused ? "ri-play-fill" : "ri-pause-line"} aria-hidden="true" />
+          </button>
+        </nav>
+      )}
+      {!showFilmstrip && hasMultipleSlides && (
         <button
           type="button"
           aria-label={paused ? "Resume slideshow" : "Pause slideshow"}

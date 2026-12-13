@@ -1,3 +1,4 @@
+const { canViewAnime } = require("../utils/animeAccess");
 const express = require("express");
 const router = express.Router();
 const {
@@ -95,6 +96,9 @@ const { cacheMiddleware } = require("../utils/cache");
 const { optionalProtect } = require("../middlewares/auth.middleware");
 
 router.use(optionalProtect);
+router.use(["/anime", "/discover/anime", "/search/anime"], (req, res, next) =>
+  canViewAnime(req.user) ? next() : res.status(403).json({ error: "Anime is available to accounts aged 18 and over." })
+);
 
 // Secure Player Routes (No caching)
 router.get("/embed/movie/:id", getSecureMoviePlayerUrl);

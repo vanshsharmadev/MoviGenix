@@ -1,3 +1,4 @@
+import "./ProfilePage.css";
 import React, { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -16,7 +17,7 @@ const AVATAR_PRESETS = [
 
 const ProfilePage = () => {
   const navigate = useNavigate();
-  const { user, logout, updateProfile, removeContinueWatching, contentPreferences } = useAuth();
+  const { user, logout, updateProfile, removeContinueWatching, animeEligible, contentPreferences } = useAuth();
   const showAnime = contentPreferences?.showAnime ?? true;
   
   const getWatchlistCount = () => {
@@ -99,7 +100,7 @@ const ProfilePage = () => {
     }
   }, [user]);
 
-  // No minor redirect guard needed since minors can edit their showAnime setting
+
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -129,24 +130,18 @@ const ProfilePage = () => {
     }
   };
 
-  const handleSavePreferences = async (e) => {
-    e.preventDefault();
+  const saveToggle = async (currentValue, setValue, changes) => {
+    if (loading) return;
+    setLoading(true);
     setSuccessMsg("");
     setErrorMsg("");
-
+    setValue(!currentValue);
     try {
-      setLoading(true);
-      await updateProfile({
-        safeMode,
-        hideMature,
-        preferences: {
-          ...user?.preferences,
-          showAnime: showAnimeState,
-        }
-      });
-      setSuccessMsg("Content preferences updated successfully.");
+      await updateProfile(changes);
+      setSuccessMsg("Preference saved.");
     } catch (err) {
-      setErrorMsg(err.message || "Failed to update preferences.");
+      setValue(currentValue);
+      setErrorMsg(err.message || "Could not save this preference. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -191,18 +186,18 @@ const ProfilePage = () => {
   };
 
   // Render list grid or empty state
-  const renderMediaGrid = (items, type) => {
+  const renderMediaGrid = (items, collection) => {
     if (!items || items.length === 0) {
       return (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
+        <div className="profile-empty">
           <div className="w-16 h-16 rounded-full bg-zinc-900 flex items-center justify-center mb-4 text-zinc-600 border border-white/5">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-8 h-8">
               <path d="M12.0006 18.26L4.94715 22.2082L6.52248 14.2799L0.587891 8.7918L8.61493 7.84006L12.0006 0.5L15.3862 7.84006L23.4132 8.7918L17.4787 14.2799L19.054 22.2082L12.0006 18.26Z"/>
             </svg>
           </div>
-          <h3 className="text-lg font-bold text-white mb-2">Your list is empty</h3>
+          <h3 className="text-lg font-bold text-white mb-2">{collection === "watchlist" ? "Your watchlist is empty" : "No favorites yet"}</h3>
           <p className="text-zinc-500 text-sm max-w-xs mb-6">
-            Explore movies, TV shows, and anime to add them to your personalized collections.
+            {collection === "watchlist" ? "Save a title to your watchlist to find it here later." : "Tap the heart on a title to keep it here."}
           </p>
           <button
             onClick={() => navigate("/explore")}
@@ -215,9 +210,9 @@ const ProfilePage = () => {
     }
 
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
+      <div className="profile-library-grid">
         {items.map((item) => (
-          <MovieCard key={item.id} movie={item} type={item.type} />
+          <MovieCard key={`${item.type}-${item.id}`} movie={item} type={item.type} />
         ))}
       </div>
     );
@@ -227,7 +222,7 @@ const ProfilePage = () => {
   const renderContinueWatchingGrid = (items) => {
     if (!items || items.length === 0) {
       return (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
+        <div className="profile-empty">
           <div className="w-16 h-16 rounded-full bg-zinc-900 flex items-center justify-center mb-4 text-zinc-600 border border-white/5">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-8 h-8">
               <path d="M8 5V19L19 12L8 5Z"/>
@@ -235,7 +230,7 @@ const ProfilePage = () => {
           </div>
           <h3 className="text-lg font-bold text-white mb-2">No recently watched videos</h3>
           <p className="text-zinc-500 text-sm max-w-xs mb-6">
-            Watch trailers for your favorite movies and they will automatically appear here!
+            Start watching a title to find it here next time.
           </p>
           <button
             onClick={() => navigate("/")}
@@ -255,9 +250,9 @@ const ProfilePage = () => {
     };
 
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
+      <div className="profile-library-grid">
         {items.map((item) => (
-          <div key={item.id} className="relative group rounded-xl overflow-hidden border border-white/5 bg-zinc-950">
+          <div key={`${item.type}-${item.id}`} className="relative group rounded-xl overflow-hidden border border-white/5 bg-zinc-950">
             <MovieCard movie={item} type={item.type} />
             <button
               onClick={(e) => {
@@ -266,6 +261,7 @@ const ProfilePage = () => {
                 handleRemove(item);
               }}
               className="absolute top-2 left-2 bg-black/60 border border-white/10 hover:border-red-500 hover:bg-red-500 text-white rounded-full p-1.5 md:opacity-0 md:group-hover:opacity-100 transition-all duration-200 shadow-md backdrop-blur-sm z-30 cursor-pointer flex items-center justify-center"
+              aria-label={`Remove ${item.title || item.name || "title"} from history`}
               title="Remove from history"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3">
@@ -288,11 +284,11 @@ const ProfilePage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-black text-white pt-24 pb-16 font-[Inter]">
+    <div className="profile-page min-h-screen bg-black text-white pt-24 pb-16 font-[Inter]">
       <div className="max-w-6xl mx-auto px-6 md:px-12">
         
         {/* Profile Header */}
-        <div className="flex flex-col md:flex-row items-center md:items-end gap-6 pb-8 border-b border-zinc-800 mb-8">
+        <div className="profile-header">
           <div className="relative group w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border-2 border-white/10 shadow-2xl bg-zinc-900 shrink-0">
             <img
               src={avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(user?.name || "User")}`}
@@ -302,8 +298,8 @@ const ProfilePage = () => {
               className="w-full h-full object-cover"
             />
           </div>
-          <div className="text-center md:text-left flex-1 min-w-0">
-            <span className="text-xs uppercase text-zinc-500 font-bold tracking-wider">Premium Member</span>
+          <div className="min-w-0 flex-1">
+            <span className="text-xs uppercase text-zinc-500 font-bold tracking-wider">My profile</span>
             <h1 className="text-3xl sm:text-4xl font-extrabold truncate mt-1">{user?.name}</h1>
             <p className="text-zinc-400 text-sm mt-0.5">{user?.phone || user?.email}</p>
           </div>
@@ -316,80 +312,39 @@ const ProfilePage = () => {
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-zinc-800 mb-8 overflow-x-auto no-scrollbar scroll-smooth">
-          <button
-            onClick={() => setActiveTab("profile")}
-            className={`py-3 px-5 border-b-2 font-semibold text-sm transition-all whitespace-nowrap cursor-pointer ${
-              activeTab === "profile"
-                ? "border-yellow-400 text-white"
-                : "border-transparent text-zinc-500 hover:text-white"
-            }`}
-          >
-            Account Settings
-          </button>
-          {/* Content Preferences */}
-          {user && (
-            <button
-              onClick={() => setActiveTab("preferences")}
-              className={`py-3 px-5 border-b-2 font-semibold text-sm transition-all whitespace-nowrap cursor-pointer ${
-                activeTab === "preferences"
-                  ? "border-yellow-400 text-white"
-                  : "border-transparent text-zinc-500 hover:text-white"
-              }`}
-            >
-              Content Preferences
+        <nav className="profile-sections" aria-label="Profile sections">
+          {[
+            ["profile", "Account settings"],
+            ["preferences", "Content preferences"],
+            ["watchlist", "Watchlist", getWatchlistCount()],
+            ["favorites", "Favorites", getFilteredFavorites().length],
+            ["continue-watching", "Continue watching", getContinueWatchingCount()],
+          ].map(([key, label, count]) => (
+            <button key={key} type="button" aria-current={activeTab === key ? "page" : undefined}
+              onClick={() => setActiveTab(key)}>
+              {label}{count !== undefined && <span>{count}</span>}
             </button>
-          )}
-          <button
-            onClick={() => setActiveTab("watchlist")}
-            className={`py-3 px-5 border-b-2 font-semibold text-sm transition-all whitespace-nowrap cursor-pointer ${
-              activeTab === "watchlist"
-                ? "border-yellow-400 text-white"
-                : "border-transparent text-zinc-500 hover:text-white"
-            }`}
-          >
-            Watchlist ({getWatchlistCount()})
-          </button>
-          <button
-            onClick={() => setActiveTab("favorites")}
-            className={`py-3 px-5 border-b-2 font-semibold text-sm transition-all whitespace-nowrap cursor-pointer ${
-              activeTab === "favorites"
-                ? "border-yellow-400 text-white"
-                : "border-transparent text-zinc-500 hover:text-white"
-            }`}
-          >
-            Favorites ({getFilteredFavorites().length})
-          </button>
-          <button
-            onClick={() => setActiveTab("continue-watching")}
-            className={`py-3 px-5 border-b-2 font-semibold text-sm transition-all whitespace-nowrap cursor-pointer ${
-              activeTab === "continue-watching"
-                ? "border-yellow-400 text-white"
-                : "border-transparent text-zinc-500 hover:text-white"
-            }`}
-          >
-            Continue Watching ({getContinueWatchingCount()})
-          </button>
-        </div>
+          ))}
+        </nav>
 
         {/* Tab Content */}
         <div>
           {activeTab === "profile" && (
-            <div className="max-w-2xl bg-zinc-950/40 p-6 sm:p-8 rounded-2xl border border-white/5 backdrop-blur-md">
-              <h2 className="text-xl font-bold mb-6">Profile Settings</h2>
+            <div className="profile-settings-panel">
+              <h2 className="text-xl font-bold mb-6">Account settings</h2>
               
               {successMsg && (
-                <div className="mb-5 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs">
+                <div role="status" className="mb-5 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs">
                   {successMsg}
                 </div>
               )}
               {errorMsg && (
-                <div className="mb-5 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs">
+                <div role="alert" className="mb-5 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs">
                   {errorMsg}
                 </div>
               )}
 
-              <form onSubmit={handleSaveProfile} className="space-y-6">
+              <form onSubmit={handleSaveProfile} className="profile-account-form">
                 {/* Name */}
                 <div>
                   <label htmlFor="name-input" className="block text-xs text-zinc-400 font-bold uppercase tracking-wider mb-2">
@@ -407,10 +362,11 @@ const ProfilePage = () => {
 
                 {/* Sign-in identifier */}
                 <div>
-                  <label className="block text-xs text-zinc-400 font-bold uppercase tracking-wider mb-2">
+                  <label htmlFor="profile-identifier" className="block text-xs text-zinc-400 font-bold uppercase tracking-wider mb-2">
                     {user?.phone ? "Phone number" : "Email address"}
                   </label>
                   <input
+                    id="profile-identifier"
                     type={user?.phone ? "tel" : "email"}
                     value={user?.phone || user?.email || ""}
                     className="w-full px-4 py-3 rounded-xl bg-zinc-900/20 border border-white/5 text-zinc-500 text-sm outline-none cursor-not-allowed"
@@ -419,14 +375,14 @@ const ProfilePage = () => {
                 </div>
 
                 {/* Avatar Presets Selection */}
-                <div>
-                  <label className="block text-xs text-zinc-400 font-bold uppercase tracking-wider mb-2">
-                    Choose Profile Avatar
-                  </label>
+                <fieldset className="profile-avatar-picker">
+                  <legend>Profile avatar</legend>
                   <div className="grid grid-cols-4 sm:grid-cols-8 gap-3">
                     {AVATAR_PRESETS.map((preset, index) => (
                       <button
-                        key={index}
+                        key={preset}
+                        aria-label={`Avatar ${index + 1}`}
+                        aria-pressed={avatar === preset}
                         type="button"
                         onClick={() => setAvatar(preset)}
                         className={`aspect-square rounded-xl overflow-hidden border-2 transition hover:scale-105 active:scale-95 cursor-pointer ${
@@ -444,7 +400,7 @@ const ProfilePage = () => {
                       </button>
                     ))}
                   </div>
-                </div>
+                </fieldset>
 
                 {/* Language Preference */}
                 <div>
@@ -477,7 +433,7 @@ const ProfilePage = () => {
           )}
 
           {activeTab === "preferences" && user && (
-            <div className="max-w-2xl bg-zinc-950/40 p-6 sm:p-8 rounded-2xl border border-white/5 backdrop-blur-md space-y-6 animate-fade-in font-[Inter]">
+            <div className="profile-settings-panel profile-preferences space-y-6">
               <div>
                 <h2 className="text-xl font-bold mb-1">Content Preferences</h2>
                 <p className="text-xs text-zinc-400">Manage mature filtering, age restrictions, and Date of Birth details.</p>
@@ -518,7 +474,7 @@ const ProfilePage = () => {
               </div>
 
               {/* Toggles Form */}
-              <form onSubmit={handleSavePreferences} className="space-y-4">
+              <fieldset disabled={loading} aria-label="Content settings" className="space-y-4">
                 {/* Safe Mode */}
                 <div className="flex items-center justify-between p-4 rounded-xl bg-zinc-900/40 border border-white/5">
                   <div>
@@ -526,14 +482,15 @@ const ProfilePage = () => {
                     <p className="text-xs text-zinc-500 mt-0.5">Hide sexually suggestive content, violence, and gore.</p>
                     {!user?.isAdult && (
                       <p className="text-xxs text-amber-500 mt-1 font-semibold">
-                        * Forced to enabled for underage accounts.
+                        Always on for accounts under 18.
                       </p>
                     )}
                   </div>
                   <button
                     type="button"
                     disabled={!user?.isAdult}
-                    onClick={() => setSafeMode(!safeMode)}
+                    role="switch" aria-label="Safe mode" aria-checked={safeMode}
+                    onClick={() => saveToggle(safeMode, setSafeMode, { safeMode: !safeMode })}
                     className={`relative w-12 h-6 rounded-full transition-colors duration-200 cursor-pointer ${
                       safeMode ? "bg-blue-500" : "bg-zinc-800"
                     } ${!user?.isAdult ? "opacity-50 cursor-not-allowed" : ""}`}
@@ -553,14 +510,15 @@ const ProfilePage = () => {
                     <p className="text-xs text-zinc-500 mt-0.5">Filter out all 18+ titles (movies, shows, and anime).</p>
                     {!user?.isAdult && (
                       <p className="text-xxs text-amber-500 mt-1 font-semibold">
-                        * Forced to enabled for underage accounts.
+                        Always on for accounts under 18.
                       </p>
                     )}
                   </div>
                   <button
                     type="button"
                     disabled={!user?.isAdult}
-                    onClick={() => setHideMature(!hideMature)}
+                    role="switch" aria-label="Hide mature content" aria-checked={hideMature}
+                    onClick={() => saveToggle(hideMature, setHideMature, { hideMature: !hideMature })}
                     className={`relative w-12 h-6 rounded-full transition-colors duration-200 cursor-pointer ${
                       hideMature ? "bg-blue-500" : "bg-zinc-800"
                     } ${!user?.isAdult ? "opacity-50 cursor-not-allowed" : ""}`}
@@ -574,14 +532,15 @@ const ProfilePage = () => {
                 </div>
 
                 {/* Anime Visibility */}
-                <div className="flex items-center justify-between p-4 rounded-xl bg-zinc-900/40 border border-white/5">
+                {animeEligible && <div className="flex items-center justify-between p-4 rounded-xl bg-zinc-900/40 border border-white/5">
                   <div>
                     <h4 className="text-sm font-semibold text-white font-[Inter]">Show Anime</h4>
-                    <p className="text-xs text-zinc-500 mt-0.5">Toggle the visibility of Anime routes, sections, and recommendations.</p>
+                    <p className="text-xs text-zinc-500 mt-0.5">Include anime in navigation and recommendations.</p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setShowAnimeState(!showAnimeState)}
+                    role="switch" aria-label="Show anime" aria-checked={showAnimeState}
+                    onClick={() => saveToggle(showAnimeState, setShowAnimeState, { preferences: { ...user.preferences, showAnime: !showAnimeState } })}
                     className={`relative w-12 h-6 rounded-full transition-colors duration-200 cursor-pointer ${
                       showAnimeState ? "bg-blue-500" : "bg-zinc-800"
                     }`}
@@ -592,18 +551,8 @@ const ProfilePage = () => {
                       }`}
                     />
                   </button>
-                </div>
-
-                <div className="pt-2">
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="gradient-btn px-5 py-2.5 rounded-xl text-white font-semibold text-xs cursor-pointer shadow-lg hover:shadow-blue-500/20 active:scale-[0.98] transition-all duration-200 disabled:opacity-50"
-                  >
-                    Save Preferences
-                  </button>
-                </div>
-              </form>
+                </div>}
+              </fieldset>
 
               {/* Date of Birth Section */}
               <div className="p-4 rounded-xl bg-zinc-900/40 border border-white/5 space-y-4">
@@ -685,21 +634,21 @@ const ProfilePage = () => {
           )}
 
           {activeTab === "favorites" && (
-            <div className="animate-fade-in">
+            <div className="profile-library">
               <h2 className="text-xl font-bold mb-6">Your Favorites</h2>
-              {renderMediaGrid(getFilteredFavorites(), "movie")}
+              {renderMediaGrid(getFilteredFavorites(), "favorites")}
             </div>
           )}
 
           {activeTab === "watchlist" && (
-            <div className="animate-fade-in">
+            <div className="profile-library">
               <h2 className="text-xl font-bold mb-6">Your Watchlist</h2>
-              {renderMediaGrid(getMergedWatchlist(), "movie")}
+              {renderMediaGrid(getMergedWatchlist(), "watchlist")}
             </div>
           )}
 
           {activeTab === "continue-watching" && (
-            <div className="animate-fade-in">
+            <div className="profile-library">
               <h2 className="text-xl font-bold mb-6">Continue Watching</h2>
               {renderContinueWatchingGrid(getMergedContinueWatching())}
             </div>

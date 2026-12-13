@@ -4,6 +4,8 @@ import Loader from '../components/Loader';
 import { ProtectedRoute, GuestRoute } from '../components/ProtectedRoute';
 
 const SectionPage = React.lazy(() => import('../pages/SectionPage'));
+const PlaybackTab=React.lazy(()=>import("../party/PlaybackTab"));
+const WatchParty = React.lazy(() => import('../party/WatchParty'));
 const Home = React.lazy(() => import('../pages/Home'));
 const SearchOverlay = React.lazy(() => import('../components/SearchOverlay'));
 const TVPage = React.lazy(() => import('../pages/TVPage'));
@@ -37,6 +39,8 @@ const Approute = () => {
   return (
     <Suspense fallback={<Loader />}>
       <Routes>
+        <Route path="/watch-party/:code/playback" element={<ProtectedRoute><PlaybackTab/></ProtectedRoute>}/>
+        <Route path="/watch-party/:code?" element={<ProtectedRoute><WatchParty /></ProtectedRoute>} />
         <Route path='/explore' element={<ExplorePage />} />
         <Route path='/' element={<Home />} />
         <Route path='/cartoon' element={<CartoonPage />} />

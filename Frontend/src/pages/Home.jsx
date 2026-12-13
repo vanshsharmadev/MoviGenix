@@ -24,6 +24,53 @@ import {
 } from "../services/api";
 import { SEOHead, generateWebsiteJsonLd, generateOrganizationJsonLd } from "../seo";
 
+const genres = [
+  { name: "Action", path: "action", id: 28, icon: "ri-flashlight-line" },
+  { name: "Comedy", path: "comedy", id: 35, icon: "ri-emotion-happy-line" },
+  { name: "Sci-Fi", path: "scifi", id: 878, icon: "ri-planet-line" },
+  { name: "Crime", path: "crime", id: 80, icon: "ri-fingerprint-line" },
+];
+
+function DiscoverPanel({ movies }) {
+  const navigate = useNavigate();
+  const usedArtwork = new Set();
+  function search(event) {
+    event.preventDefault();
+    const query = new FormData(event.currentTarget).get("q").trim();
+    navigate(query ? `/search?${new URLSearchParams({ q: query })}` : "/search");
+  }
+
+  return (
+    <section className="home-discover" aria-labelledby="home-discover-title">
+      <div className="home-discover__heading">
+        <div>
+          <span className="home-script">Discover</span>
+          <h2 id="home-discover-title">Your next great watch.</h2>
+        </div>
+        <form role="search" className="home-find" onSubmit={search}>
+          <i className="ri-search-line" aria-hidden="true" />
+          <input type="search" name="q" aria-label="Search movies by title" placeholder="Search movies by title" />
+          <button type="submit" aria-label="Search movies"><i className="ri-arrow-right-line" aria-hidden="true" /></button>
+        </form>
+      </div>
+      <nav className="home-genres" aria-label="Browse movie genres">
+        {genres.map(genre => {
+          const film = movies.find(movie => movie.genre_ids?.includes(genre.id) && movie.backdrop_path && !usedArtwork.has(movie.backdrop_path));
+          if (film) usedArtwork.add(film.backdrop_path);
+          return (
+            <Link key={genre.path} to={`/movies/${genre.path}`} className={`home-genre home-genre--${genre.path}`}>
+              {film && <img alt="" src={`https://image.tmdb.org/t/p/w500${film.backdrop_path}`} loading="lazy" />}
+              <i className={`home-genre__icon ${genre.icon}`} aria-hidden="true" />
+              <span>{genre.name}</span>
+              <i className="home-genre__arrow ri-arrow-right-up-line" aria-hidden="true" />
+            </Link>
+          );
+        })}
+      </nav>
+    </section>
+  );
+}
+
 const Home = () => {
 
   const navigate = useNavigate();
@@ -68,20 +115,7 @@ const Home = () => {
     return all.sort((a, b) => new Date(b.timestamp || b.watchedAt) - new Date(a.timestamp || a.watchedAt));
   };
 
-  const getMergedWatchlist = () => {
-    if (!user || !user.watchlist) return [];
-    if (Array.isArray(user.watchlist)) return user.watchlist;
-    const { movie = [], cartoon = [], tv = [], anime = [] } = user.watchlist;
-    return [
-      ...movie.map(item => ({ ...item, type: "movie" })),
-      ...cartoon.map(item => ({ ...item, type: "cartoon" })),
-      ...tv.map(item => ({ ...item, type: "tv" })),
-      ...(showAnime ? anime.map(item => ({ ...item, type: "anime" })) : [])
-    ];
-  };
-
   const mergedContinue = getMergedContinueWatching();
-  const mergedWatchlist = getMergedWatchlist();
   const lastSessionItem = mergedContinue[0] || null;
 
   return (
@@ -90,29 +124,18 @@ const Home = () => {
         jsonLd={[generateWebsiteJsonLd(), generateOrganizationJsonLd()]}
       />
       {/* Hero Featured Video Banner */}
-      <HeroSlider items={trending} type="movie" />
+      <HeroSlider items={trending} type="movie" showFilmstrip />
 
       {/* Content Rows */}
       <div className="home-catalog relative z-20 space-y-2">
         
-        <section className="home-discover" aria-labelledby="home-discover-title">
-          <div className="home-discover__heading">
-            <div><span className="home-script">Discover</span><h2 id="home-discover-title">Your next great watch.</h2></div>
-            <Link to="/search" className="home-search-link"><i className="ri-search-line" aria-hidden="true" /> Find a title <i className="ri-arrow-right-up-line" aria-hidden="true" /></Link>
-          </div>
-          <nav className="home-genres" aria-label="Browse movie genres">
-            {[{name:"Action",path:"action",icon:"ri-flashlight-line"},{name:"Comedy",path:"comedy",icon:"ri-emotion-happy-line"},{name:"Sci-fi",path:"scifi",icon:"ri-planet-line"},{name:"Crime",path:"crime",icon:"ri-fingerprint-line"}].map(genre => (
-              <Link key={genre.path} to={`/movies/${genre.path}`}><i className={genre.icon} aria-hidden="true" /><span>{genre.name}</span><i className="ri-arrow-right-up-line" aria-hidden="true" /></Link>
-            ))}
-          </nav>
-        </section>
-        {/* 1. Trending Movies (Rendered immediately since data is preloaded) */}
-        <MediaSlider title="Trending Movies" items={trending} type="movie" viewMoreLink="/movies/trending" />
-
+        <DiscoverPanel movies={trending} />
         {/* 3. Continue Watching (Instant render from local auth profile state) */}
         {user && mergedContinue.length > 0 && (
           <MediaSlider title="Continue Watching" items={mergedContinue} type="movie" />
         )}
+
+        <MediaSlider title="Trending Movies" items={trending} type="movie" viewMoreLink="/movies/trending" />
 
         {/* 2. Top Rated Content (Lazy loaded on scroll) */}
         <LazyMediaRow title="Top Rated Content" fetchFn={getMovieTopRated} type="movie" viewMoreLink="/movies/top-rated" />
@@ -219,7 +242,7 @@ const Home = () => {
 
               <button
                 onClick={() => navigate(`/${lastSessionItem.type}/${lastSessionItem.id}`)}
-                className="relative z-10 mt-6 md:mt-0 gradient-btn text-white text-sm font-semibold px-6 py-3 rounded-xl flex items-center gap-2 active:scale-95 transition-all shadow-lg hover:shadow-pink-500/10 cursor-pointer border-none"
+                className="relative z-10 mt-6 md:mt-0 home-action-primary text-sm font-semibold px-6 py-3 rounded-xl flex items-center gap-2 active:scale-95 transition-all shadow-lg cursor-pointer border-none"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
                   <path d="M8 5V19L19 12L8 5Z" />

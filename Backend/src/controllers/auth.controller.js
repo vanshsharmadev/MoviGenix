@@ -1,3 +1,4 @@
+const { canViewAnime } = require("../utils/animeAccess");
 const crypto = require("node:crypto");
 const { sendEmail, isEmailConfigured } = require("../utils/sendEmail");
 const { migrationTicket, requestCode, verifyCode } = require("./phone.controller");
@@ -225,6 +226,11 @@ const filterUserMediaLists = async (user) => {
   const needsFiltering = isMinor || user.safeMode || user.hideMature;
 
   const userObj = user.toObject ? user.toObject() : user;
+  if (!canViewAnime(user)) {
+    if (userObj.watchlist) userObj.watchlist.anime = [];
+    if (userObj.continueWatching) userObj.continueWatching.anime = [];
+    if (userObj.favorites) userObj.favorites = userObj.favorites.filter(item => item.type !== "anime");
+  }
 
   if (userObj.password) delete userObj.password;
 
@@ -734,7 +740,7 @@ const updateProfile = async (req, res) => {
         user.preferences.volume = preferences.volume;
       if (preferences.audioMode !== undefined)
         user.preferences.audioMode = preferences.audioMode;
-      if (typeof preferences.showAnime === "boolean")
+      if (canViewAnime(user) && typeof preferences.showAnime === "boolean")
         user.preferences.showAnime = preferences.showAnime;
     }
 

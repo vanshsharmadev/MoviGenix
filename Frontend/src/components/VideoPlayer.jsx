@@ -166,10 +166,11 @@ const VideoPlayer = ({
   onAudioChange,
   episodes = [],
   onPlayEpisode,
+  onWatchTogether,
 }) => {
   const { user, updateProfile } = useAuth();
 
-  const [server, setServer] = useState("viduki");
+  const [server, setServer] = useState("nxsha");
   const playerRequest = useRef(0);
   const [playerUrl, setPlayerUrl] = useState("");
   const [canLoadPlayer, setCanLoadPlayer] = useState(false);
@@ -1202,7 +1203,6 @@ const VideoPlayer = ({
             aria-label="Back to details"
             onClick={onClose}
             className="bg-black/60 hover:bg-zinc-800 border border-white/10 text-white rounded-full p-2.5 backdrop-blur-md transition cursor-pointer flex items-center justify-center"
-            title="Go Back"
           >
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
               <path d="M7.82843 10.9999H20V12.9999H7.82843L13.1924 18.3638L11.7782 19.778L4 11.9999L11.7782 4.22168L13.1924 5.63589L7.82843 10.9999Z" />
@@ -1210,7 +1210,7 @@ const VideoPlayer = ({
           </button>
           <div>
             <span className="text-[10px] text-yellow-400 font-extrabold uppercase tracking-widest">
-              {loading ? "Preparing playback" : "Movie player"}
+              {loading ? "Preparing playback" : type === "movie" ? "Now watching" : `Season ${season} · Episode ${episode}`}
             </span>
             <h3 className="text-sm md:text-base font-bold text-white leading-tight">
               {title}
@@ -1220,10 +1220,19 @@ const VideoPlayer = ({
 
         {/* Top-Right Controls Group */}
         <div className="player-toolbar__controls flex items-center gap-3">
+          {onWatchTogether && (
+            <button type="button" className="player-party-button" onClick={onWatchTogether}
+              aria-label="Watch Together" title="Watch Together">
+              <i className="ri-group-line" aria-hidden="true" />
+              <span>Watch Together</span>
+            </button>
+          )}
           {/* Custom Episodes Selector Dropdown Menu */}
           {type !== "movie" && episodes && episodes.length > 0 && (
             <div ref={episodesMenuRef} className="relative">
               <button 
+                aria-label="Select episode"
+                aria-expanded={showEpisodesMenu}
                 onClick={() => setShowEpisodesMenu(!showEpisodesMenu)}
                 className="flex items-center gap-1.5 bg-black/60 hover:bg-black/80 border border-white/10 hover:border-white/25 text-white rounded-full px-3 py-2 backdrop-blur-xl transition-all duration-200 cursor-pointer text-xs font-semibold"
               >
@@ -1262,8 +1271,9 @@ const VideoPlayer = ({
 
           <select aria-label="Playback provider" value={server} onChange={event => setServer(event.target.value)}
             className="rounded-full border border-white/15 bg-black/80 px-3 py-2 text-xs font-semibold text-white">
-            <option value="viduki">Server 1</option>
-            <option value="vidsrc">Server 2</option>
+            <option value="nxsha">Server 1</option>
+            <option value="viduki">Server 2</option>
+            <option value="vidsrc">Server 3</option>
           </select>
 
           {/* Audio Selector Dropdown */}
@@ -1275,65 +1285,6 @@ const VideoPlayer = ({
               onAudioChange={handleAudioChange}
             />
           )}
-
-          {/* Audio Mode Selector */}
-          <div className="flex items-center gap-1.5 bg-black/60 border border-white/10 hover:border-white/25 rounded-full px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-xl transition duration-200">
-            <span className="text-zinc-400 select-none">🎧 Mode:</span>
-            <select
-              value={audioMode}
-              onChange={(e) => {
-                const val = e.target.value;
-                setAudioModeState(val);
-                saveSettings(volume, val);
-                if (audioEnhancerRef.current) {
-                  audioEnhancerRef.current.setMode(val);
-                }
-              }}
-              className="bg-transparent border-none text-yellow-400 font-bold outline-none cursor-pointer select-none"
-            >
-              <option value="Standard" className="bg-zinc-950 text-white">Standard</option>
-              <option value="Voice Boost" className="bg-zinc-950 text-yellow-400 font-bold">Voice Boost</option>
-              <option value="Cinema" className="bg-zinc-950 text-white">Cinema</option>
-              <option value="Loud" className="bg-zinc-950 text-white">Loud</option>
-              <option value="Night Mode" className="bg-zinc-950 text-white">Night Mode</option>
-            </select>
-          </div>
-
-          {/* Volume Control Group */}
-          <div className="flex items-center gap-2 bg-black/60 border border-white/10 rounded-full px-3.5 py-2 backdrop-blur-xl text-xs font-semibold text-white">
-            <button
-              onClick={toggleMute}
-              className="text-white hover:text-yellow-400 transition cursor-pointer flex items-center justify-center"
-              title={isMuted ? "Unmute" : "Mute"}
-            >
-              {isMuted || volume === 0 ? (
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4 text-red-500">
-                  <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.21.05-.42.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" />
-                </svg>
-              ) : (
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4 text-yellow-400">
-                  <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z" />
-                </svg>
-              )}
-            </button>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              value={isMuted ? 0 : volume}
-              onChange={(e) => {
-                const val = parseFloat(e.target.value);
-                if (isMuted) setIsMuted(false);
-                setVolumeState(val);
-                saveSettings(val, audioMode);
-              }}
-              className="w-16 md:w-20 h-1 bg-white/20 rounded-lg appearance-none cursor-pointer accent-yellow-400 outline-none"
-            />
-            <span className="text-[10px] text-zinc-400 font-bold select-none min-w-[24px] text-right">
-              {Math.round((isMuted ? 0 : volume) * 100)}%
-            </span>
-          </div>
 
           {/* Next Episode Button */}
           {type !== "movie" && nextEpisodeAvailable && onNextEpisode && (

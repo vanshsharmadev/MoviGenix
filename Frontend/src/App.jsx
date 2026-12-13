@@ -1,4 +1,5 @@
 import { useFeatures } from "./context/FeatureContext";
+import "./components/Nav.css";
 import React, { Suspense, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import Lenis from "lenis";
@@ -42,6 +43,7 @@ const App = () => {
   const { enabled } = useFeatures();
   const { isAuthenticated, user } = useAuth();
   const isAuthPage = /^\/(login|signup)\/*$/i.test(location.pathname);
+  const playbackTab=/^\/watch-party\/[^/]+\/playback\/?$/.test(location.pathname);
   const isAdminRoute = location.pathname.startsWith("/admin");
 
   useEffect(() => {
@@ -62,21 +64,24 @@ const App = () => {
   return (
     <Suspense fallback={<Loader />}>
       {isAuthPage && (
-        <nav aria-label="Account navigation" className="fixed inset-x-0 top-0 z-50 flex items-center justify-between px-6 py-2">
-          <img src="/assets/movigenix-m-logo.png" alt="MoviGenix" className="h-10 w-auto md:h-13" />
+        <nav aria-label="Account navigation" className="site-nav site-nav--auth">
+          <span className="site-nav__brand">
+            <img src="/assets/movigenix-m-logo.png" alt="" width="40" height="40" />
+            <span>MoviGenix</span>
+          </span>
           <Link
             to={{ pathname: "/login", search: location.search }}
-            className="gradient-btn inline-block rounded-lg px-4 py-2 text-xs font-bold text-white"
+            className="site-nav__signin"
           >
             Sign In
           </Link>
         </nav>
       )}
-      {!isAdminRoute && !isAuthPage && <Nav />}
+      {!playbackTab && !isAdminRoute && !isAuthPage && <Nav key={location.pathname} />}
       <main id="main-content" className="min-h-screen bg-black">
         {((location.pathname === "/search" && !enabled("search")) || (location.pathname === "/forgot-password" && !enabled("passwordReset"))) ? <div className="min-h-screen grid place-content-center text-center text-white gap-4 px-6"><h1 className="text-2xl font-semibold">Temporarily unavailable</h1><p className="text-gray-400">This feature is currently paused. Please try again later.</p><Link to="/" className="text-blue-400">Back to home</Link></div> : <Approute />}
       </main>
-      <ProfileCompletionModal />
+      {!playbackTab && <ProfileCompletionModal />}
     </Suspense>
   );
 };

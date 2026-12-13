@@ -23,44 +23,10 @@ export const AuthProvider = ({ children }) => {
   const [error, setError] = useState(null);
   const [notifyMeList, setNotifyMeList] = useState([]); // [{contentId, contentType, ...}]
 
-  const [guestPreferences, setGuestPreferences] = useState(() => {
-    const saved = localStorage.getItem("guestPreferences");
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {
-        console.error("Error parsing guestPreferences from localStorage:", e);
-      }
-    }
-    return {
-      showAnime: true,
-    };
-  });
-
-  const contentPreferences = user
-    ? {
-        showAnime: user.preferences?.showAnime ?? true,
-      }
-    : guestPreferences;
-
-  const updateContentPreferences = async (newPrefs) => {
-    if (user) {
-      const updatedPreferences = {
-        ...user.preferences,
-        ...newPrefs,
-      };
-      await updateProfile({
-        preferences: updatedPreferences,
-      });
-    } else {
-      const updated = {
-        ...guestPreferences,
-        ...newPrefs,
-      };
-      setGuestPreferences(updated);
-      localStorage.setItem("guestPreferences", JSON.stringify(updated));
-    }
-  };
+  const adultBirthday = new Date(user?.dob || NaN);
+  adultBirthday.setUTCFullYear(adultBirthday.getUTCFullYear() + 18);
+  const animeEligible = Date.now() >= adultBirthday.getTime();
+  const contentPreferences = { showAnime: animeEligible && (user?.preferences?.showAnime ?? true) };
 
   // Check user session on initial render
   const checkSession = async () => {
@@ -291,7 +257,7 @@ export const AuthProvider = ({ children }) => {
     isAuthenticated: !!user,
     isAdmin: user?.role === "admin" || user?.role === "superadmin",
     contentPreferences,
-    updateContentPreferences,
+    animeEligible,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

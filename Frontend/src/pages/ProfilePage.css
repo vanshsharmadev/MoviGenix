@@ -1,0 +1,75 @@
+.profile-header {
+  display: flex; align-items: center; gap: clamp(16px, 3vw, 32px);
+  padding: clamp(20px, 4vw, 46px);
+  border: 1px solid #39342b; border-radius: 22px;
+  background: radial-gradient(ellipse at top right, #3b3020, transparent 65%), #141414;
+}
+.profile-header > div:first-child { border-color: #e5c88655; }
+.profile-header > div > span { color: #dec58f; letter-spacing: .14em; }
+.profile-header > div > p { overflow-wrap: anywhere; }
+.profile-header > button { background: #191919; border-color: #ffffff33; color: #ddd; }
+.profile-header > button:hover { background: #332222; color: #ffcccc; }
+.profile-sections {
+  display: flex; flex-wrap: wrap; gap: 6px; margin: 24px 0;
+  border-bottom: 1px solid #282828; padding-bottom: 18px;
+}
+.profile-sections button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 10px 14px; min-height: 44px; border-radius: 10px;
+  color: #c2bfba; background: #151515; font-size: 13px; cursor: pointer;
+}
+.profile-sections button:hover { background: #252321; color: white; }
+.profile-sections button[aria-current] { background: #e5c886; color: #211b10; }
+.profile-sections button span { border-radius: 99px; padding: 1px 6px; background: #8882; font-variant-numeric: tabular-nums; }
+.profile-page :is(button,a,input,select):focus-visible { outline: 2px solid #f4dca5; outline-offset: 3px; }
+@media (max-width: 640px) {
+  .profile-header { display: grid; grid-template-columns: 56px minmax(0,1fr); gap: 12px; }
+  .profile-header > div:first-child { width: 56px; height: 56px; }
+  .profile-header > button { grid-column: 2; justify-self: start; }
+  .profile-sections { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .profile-sections button:last-child { grid-column: 1 / -1; }
+}
+
+.profile-settings-panel, .profile-library {
+  background: #101011; border: 1px solid #ffffff19; border-radius: 20px;
+  padding: clamp(18px, 3vw, 36px);
+}
+.profile-page :is(.profile-settings-panel,.profile-library) h2 {
+  font-size: clamp(25px, 3vw, 34px); line-height: 1.2; margin-bottom: 18px;
+}
+.profile-account-form {
+  display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 24px;
+}
+.profile-settings-panel :is(label,legend) {
+  display: block; color: #d4cfc5; font-size: 13px; font-weight: 500;
+  letter-spacing: normal; text-transform: none; margin-bottom: 8px;
+}
+.profile-settings-panel :is(input,select) { border-color: #ffffff29; background: #1c1c1e; min-height: 46px; }
+.profile-settings-panel input[readonly] { background: #141415; color: #aaa7a2; }
+.profile-avatar-picker { grid-column: 1/-1; padding-block: 12px; min-width: 0; }
+.profile-avatar-picker > div { max-width: 560px; }
+.profile-avatar-picker button[aria-pressed=true] { border-color: #e5c886; background: #3a3020; }
+.profile-avatar-picker button { position: relative; }
+.profile-avatar-picker button[aria-pressed=true]::after {
+  content: "✓"; position: absolute; bottom: 0; right: 0; padding: 0 4px;
+  background: #e5c886; color: #211b10; border-top-left-radius: 5px;
+}
+.profile-page .gradient-btn { background: #e5c886; color: #211b10; min-height: 44px; }
+.profile-page .gradient-btn:hover { background: #f4dca5; }
+.profile-account-form > button { align-self: end; justify-self: end; }
+.profile-preferences fieldset > div:has([role=switch]) { gap: 18px; background: #19191b; }
+.profile-preferences [role=switch] { flex-shrink: 0; }
+.profile-preferences [role=switch][aria-checked=true] { background: #a0834a; }
+.profile-preferences p { line-height: 1.55; }
+.profile-preferences .text-zinc-500 { color: #aaa7a2; }
+.profile-library-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(145px,100%),1fr)); gap: clamp(10px,1.6vw,22px); }
+.profile-library-grid > * { min-width: 0; }
+.profile-library-grid button:focus-visible { opacity: 1; }
+.profile-empty { display: grid; justify-items: center; padding: clamp(28px,6vw,68px) 16px; text-align: center; background: #151516; border: 1px dashed #ffffff25; border-radius: 14px; }
+.profile-empty > div { color: #e5c886; background: #30291d; }
+.profile-empty p { color: #aaa7a2; }
+@media (max-width: 640px) {
+  .profile-account-form { grid-template-columns: 1fr; gap: 18px; }
+  .profile-account-form > button { justify-self: stretch; }
+  .profile-library-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

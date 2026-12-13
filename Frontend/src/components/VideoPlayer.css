@@ -1,5 +1,9 @@
 .movigenix-player { background: #080809; }
-.movigenix-player .player-toolbar { padding: 18px 24px; gap: 20px; align-items: flex-start; background: linear-gradient(#080809f5, #080809bd 75%, transparent); padding-bottom: 32px; }
+#root .movigenix-player .player-toolbar__identity h3 { font-family: var(--font-sans); font-size: 16px; font-weight: 600; line-height: 1.5; }
+.movigenix-player .player-toolbar__identity > button { width: 42px; height: 42px; flex-shrink: 0; }
+.movigenix-player .player-toolbar__controls { align-items: center; }
+.movigenix-player .player-toolbar__controls > select { min-height: 40px; padding: 8px 14px; font-size: 12px; }
+.movigenix-player .player-toolbar { padding: 18px 24px; gap: 20px; align-items: flex-start; background: #0c0c0e; border-bottom: 1px solid #ffffff12; }
 .player-toolbar__identity { min-width: 0; flex: 1; }
 .player-toolbar__identity > div { min-width: 0; }
 .player-toolbar__identity h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 42vw; font-weight: 500; font-size: 14px; margin-top: 4px; }
@@ -24,3 +28,27 @@
 @media (max-width: 700px) { .movigenix-player .player-toolbar { padding: 12px 14px 24px; flex-direction: column; gap: 12px; } .player-toolbar__identity h3 { max-width: calc(100vw - 90px); } .player-toolbar__controls { justify-content: flex-start; width: 100%; gap: 6px; } .player-preparation__back { top: 16px; left: 16px; } }
 @media (max-height: 480px) { .player-preparation__card { padding: 18px 24px; } .player-preparation__card > img { width: 28px; height: 28px; margin-bottom: 12px; } .player-preparation__activity { margin-top: 16px; } }
 @media (prefers-reduced-motion: reduce) { .player-preparation__activity span { animation: none; width: 100%; opacity: .6; } }
+
+.player-party-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #ffffff20;
+  border-radius: 9px;
+  background: #19191c;
+  color: #eee;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.player-party-button i { font-size: 16px; color: #e5c886; }
+.player-party-button:hover { background: #29292c; }
+.player-party-button:focus-visible { outline: 2px solid #e5c886; outline-offset: 2px; }
+@media (max-width: 700px) {
+  .player-party-button { width: 40px; padding: 0; }
+  .player-party-button span { display: none; }
+}

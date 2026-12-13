@@ -15,6 +15,7 @@ const ContentSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    isAnime: Boolean,
     isAdult: {
       type: Boolean,
       default: false,
