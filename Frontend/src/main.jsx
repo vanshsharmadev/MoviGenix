@@ -11,7 +11,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { HelmetProvider } from "react-helmet-async";
 
 const App = React.lazy(() => import("./App.jsx"));
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "564481619196-4c6hbu1lcfei2lc3vs9d3ho9rkfqeehr.apps.googleusercontent.com";
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 createRoot(document.getElementById("root")).render(
   <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>

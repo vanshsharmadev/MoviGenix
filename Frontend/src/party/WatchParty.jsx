@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import { Message, MessageAvatar, MessageContent, MessageHeader, MessageFooter } from "@/components/ui/message";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import React, {
   useCallback,
   useEffect,
@@ -17,6 +20,25 @@ const label = (media) =>
     ? media.title +
       (media.type === "tv" ? " · S" + media.season + " E" + media.episode : "")
     : "Waiting for a title";
+function RoomMembers({ room }) {
+  if (!room.count) return null;
+  const members = room.memberPreview ?? [{ name: room.host, avatar: room.avatar }];
+  const extra = Math.max(0, room.count - members.length);
+  return (
+    <div className="room-member-stack" role="img"
+      aria-label={`${room.count} room members: ${members.map(m => m.name || "Member").join(", ")}${extra ? ` and ${extra} more` : ""}`}>
+      {members.map(({ name, avatar }, index) => (
+        <span className="room-member-face" key={index} title={name || "Member"}>
+          {(name?.trim()[0] || "?").toUpperCase()}
+          {avatar && <img key={avatar} src={avatar} alt="" loading="lazy"
+            onError={event => { event.currentTarget.hidden = true; }} />}
+        </span>
+      ))}
+      {extra > 0 && <span className="room-member-face room-member-extra">+{extra}</span>}
+    </div>
+  );
+}
+
 function Dashboard() {
   const navigate = useNavigate(),
     location = useLocation();
@@ -153,36 +175,39 @@ function Dashboard() {
         </div>
         <div className="party-grid">
           {visible.map((r) => (
-            <article key={r.code}>
-              {r.media?.poster && (
-                <img
-                  className="party-poster"
-                  alt=""
-                  src={"https://image.tmdb.org/t/p/w154" + r.media.poster}
-                />
-              )}
-              <h3>{r.name}</h3>
-              <p>{r.description}</p>
-              <strong>{label(r.media)}</strong>
-              <small>
-                {r.avatar && (
-                  <img className="party-avatar" src={r.avatar} alt="" />
+            <article className="directory-room" key={r.code}>
+              <div className="directory-room__art">
+                <i aria-hidden="true" className="ri-film-line" />
+                {r.media?.poster && (
+                  <img alt="" loading="lazy" src={"https://image.tmdb.org/t/p/w500" + r.media.poster}
+                    onError={event => { event.currentTarget.hidden = true; }} />
                 )}
-                {r.host} · {r.count}/{r.capacity} ·{" "}
-                {r.ended
-                  ? "Ended"
-                  : r.locked
-                    ? "Locked"
-                    : r.media
-                      ? "Watching"
-                      : "Waiting"}{" "}
-                · {new Date(r.createdAt).toLocaleDateString()}
-              </small>
-              {!r.ended && (
-                <Link to={"/watch-party/" + r.code}>
-                  {mine ? "Return to room" : "Join room"} →
-                </Link>
-              )}
+                <span className="directory-room__status">
+                  <i aria-hidden="true" className={r.ended ? "ri-stop-circle-line" : r.locked ? "ri-lock-line" : r.media ? "ri-play-circle-line" : "ri-time-line"} />
+                  {r.ended ? "Ended" : r.locked ? "Locked" : r.media ? "Watching" : "Waiting"}
+                </span>
+              </div>
+              <div className="directory-room__body">
+                <div className="directory-room__identity">
+                  <span>{r.name}</span>
+                  <h3>{label(r.media)}</h3>
+                </div>
+                {r.description && <p>{r.description}</p>}
+                <div className="directory-room__host">
+                  <span>Hosted by {r.host}</span>
+                  <time dateTime={r.createdAt}>{new Date(r.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</time>
+                </div>
+                <div className="directory-room__members">
+                  <RoomMembers room={r} />
+                  <span>{r.count} / {r.capacity} seats</span>
+                </div>
+                {!r.ended && (
+                  <Link className="directory-room__join" to={"/watch-party/" + r.code}
+                    aria-label={(mine ? "Return to " : "Join ") + r.name}>
+                    {mine ? "Return to room" : "Join room"} <i className="ri-arrow-right-line" aria-hidden="true" />
+                  </Link>
+                )}
+              </div>
             </article>
           ))}
         </div>
@@ -244,10 +269,40 @@ function Dashboard() {
   );
 }
 
+function ChatText({ message, me }) {
+  const parts = [];
+  let offset = 0;
+  for (const { start, end, memberId } of message.mentions || []) {
+    parts.push(message.text.slice(offset, start),
+      <mark className="room-mention" key={start} title={memberId === me ? "Mentioned you" : undefined}>
+        {message.text.slice(start, end)}
+      </mark>);
+    offset = end;
+  }
+  return <p>{parts}{message.text.slice(offset)}</p>;
+}
+
 function Room({ code }) {
   const { user } = useAuth(),
     navigate = useNavigate();
+  const [savingMute, setSavingMute] = useState(false);
   const composer = useRef(null);
+  const [caret, setCaret] = useState(null);
+  const [choice, setChoice] = useState(0);
+  const [mentionIds, setMentionIds] = useState([]);
+  const playbackSurface = useRef(null);
+  const [chatSurface, setChatSurface] = useState(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  useEffect(() => {
+    const changed = () => {
+      const target = document.fullscreenElement;
+      if (target && target.tagName !== "IFRAME" && target.tagName !== "VIDEO" && playbackSurface.current?.contains(target)) setChatSurface(target);
+      else if (playbackSurface.current) setChatSurface(null);
+    };
+    document.addEventListener("fullscreenchange", changed);
+    return () => document.removeEventListener("fullscreenchange", changed);
+  }, []);
+  useEffect(() => { if (!chatSurface) setChatOpen(false); }, [chatSurface]);
   const [sending, setSending] = useState(false);
   const me = String(user?._id || user?.id);
   const base = "/rooms/" + encodeURIComponent(code);
@@ -386,7 +441,7 @@ function Room({ code }) {
   useEffect(() => {
     if (tab === "Chat" && stick.current && log.current)
       log.current.scrollTop = log.current.scrollHeight;
-  }, [messages, tab]);
+  }, [messages, tab, chatOpen, chatSurface]);
   const act = async (action, extra = {}) => {
     try {
       const r = await api(base + "/action", {
@@ -444,82 +499,42 @@ function Room({ code }) {
     canQueue = host || room.queuing === "everyone";
   const activity = messages.filter((message) => message.kind !== "chat");
   const conversation = messages.filter((message) => message.kind === "chat");
-  return (
-    <div className="party party-room">
-      <header>
-        <Link to="/watch-party">← Watch Together</Link>
-        <h1>{room.name}</h1>
-        <p>{room.description}</p>
-        <small>
-          {connected ? "Connected" : polling ? "Connected · Periodic updates" : "Disconnected · Reconnecting…"} · {room.visibility} ·{" "}
-          {room.code} · {room.members.length}/{room.capacity} participants
-        </small>
-        <div className="room-tools">
-          <button className="party-primary" onClick={() => setModal("invite")}>
-            Invite friends
-          </button>
-          {host && (
-            <button onClick={() => setModal("settings")}>Room settings</button>
-          )}
-          <button onClick={() => setModal("leave")}>Leave</button>
-        </div>
-      </header>
-      <div className="party-layout">
-        <section className="party-stage">
-          <div className={room.media ? "room-playing" : "room-ready"}>
-            {!room.media && (
-              <i
-                className="ri-clapperboard-line room-film-icon"
-                aria-hidden="true"
-              />
-            )}
-            <h2>{room.media ? label(room.media) : "Choose the first title"}</h2>
-            {!room.media && (
-              <small>
-                {canSwitch
-                  ? "Browse movies and shows to start watching."
-                  : "Browse the catalog to find your next title."}
-              </small>
-            )}
-            {room.media && room.sharingAvailable && (
-              <SharedScreen key={[room._id, room.mediaVersion, room.shareEpoch, host].join("-")} room={room} host={host} />
-            )}
-            {room.media && !room.sharingAvailable && (
-              <Player
-                key={room.mediaVersion}
-                room={room}
-                host={host}
-                connected={connected || polling}
-                act={act}
-              />
-            )}
-            <button
-              className="party-primary"
-              onClick={() => setModal("browse")}
-            >
-              <i className="ri-search-line" aria-hidden="true" /> Browse content
-            </button>
-            {canSwitch && room.queue.length > 0 && (
-              <button onClick={() => run("next")}>Play next</button>
-            )}
-          </div>
-          {room.queue.length > 0 && (
-            <div className="room-upnext">
-              <i className="ri-play-list-2-line" aria-hidden="true" />
-              <div>
-                <small>Next in queue</small>
-                <strong>{label(room.queue[0].media)}</strong>
-              </div>
-              <button onClick={() => setTab("Queue")}>View queue</button>
-            </div>
-          )}
-        </section>
+  const match = caret === null ? null : text.slice(0, caret).match(/(?:^|\s)@([^@\n]*)$/u);
+  const matches = match && chatAvailable && !sending
+    ? room.members.filter(m => m.id !== me && m.name?.toLowerCase().startsWith(match[1].toLowerCase())).slice(0, 8)
+    : [];
+  const activeChoice = Math.min(choice, matches.length - 1);
+  function chooseMention(member) {
+    const start = caret - match[1].length - 1;
+    const prefix = text.slice(0, start) + "@" + member.name + " ";
+    const next = prefix + text.slice(caret);
+    if (next.length > 1000) return;
+    setText(next);
+    setMentionIds(ids => [member.id, ...ids.filter(id => id !== member.id)]);
+    setCaret(null);
+    requestAnimationFrame(() => {
+      composer.current?.focus();
+      composer.current?.setSelectionRange(prefix.length, prefix.length);
+    });
+  }
+  const alertsMuted = Boolean(room.members.find(member => member.id === me)?.messageNotificationsMuted);
+  async function toggleMessageAlerts() {
+    if (savingMute) return;
+    setSavingMute(true);
+    try {
+      const updated = await api(base + "/message-notifications", { muted: !alertsMuted });
+      setRoom(prev => prev && updated.__v >= prev.__v ? updated : prev);
+      if (!alertsMuted) window.dispatchEvent(new CustomEvent("party-message-notifications-muted", { detail: room._id }));
+    } catch (err) { setError(err.message); }
+    finally { setSavingMute(false); }
+  }
+  const sidebar = (
         <section
           className={
             "room-sidebar" + (tab === "Chat" ? " room-sidebar-chat" : "")
           }
         >
-          <nav className="party-tabs" aria-label="Room activity">
+          {chatSurface ? <div className="party-chat-heading"><strong>Room chat</strong><button onClick={() => setChatOpen(false)} aria-label="Close room chat">✕</button></div> : <nav className="party-tabs" aria-label="Room activity">
             {["Chat", "People", "Queue", "Suggestions", "History"].map((t) => (
               <button
                 aria-pressed={tab === t}
@@ -533,9 +548,13 @@ function Room({ code }) {
                 {t === "Chat" && unread ? " (" + unread + ")" : ""}
               </button>
             ))}
-          </nav>
+          </nav>}
           {tab === "Chat" && (
             <>
+              <button type="button" className="chat-alert-toggle" aria-pressed={alertsMuted}
+                disabled={savingMute} onClick={toggleMessageAlerts}>
+                {alertsMuted ? "Unmute message alerts" : "Mute message alerts"}
+              </button>
               <div
                 className="party-log chat-thread"
                 role="log"
@@ -615,38 +634,37 @@ function Room({ code }) {
                     message.reply &&
                     messages.find((item) => item._id === message.reply);
                   return (
-                    <div
+                    <Message
                       key={message._id}
+                      align={own ? "end" : "start"}
                       className={"chat-entry" + (own ? " chat-own" : "")}
                     >
-                      {!own && (
-                        <span className="chat-avatar" aria-hidden="true">
+                      <MessageAvatar className="chat-avatar" aria-hidden="true">
                           {message.avatar ? (
                             <img src={message.avatar} alt="" />
                           ) : (
                             (message.name || "?").slice(0, 1)
                           )}
-                        </span>
-                      )}
-                      <div className="chat-content">
-                        <div className="chat-byline">
+                      </MessageAvatar>
+                      <MessageContent className="chat-content">
+                        <MessageHeader className="chat-byline">
                           <strong>{own ? "You" : message.name}</strong>
                           {message.sender === room.host && (
                             <span className="chat-host">Host</span>
                           )}
                           {stamp}
-                        </div>
-                        <div className="chat-bubble">
+                        </MessageHeader>
+                        <Bubble align={own ? "end" : "start"}><BubbleContent className="chat-bubble">
                           {message.reply && (
                             <blockquote>
                               {original && <strong>{original.name}</strong>}
                               {original?.text || "Earlier message"}
                             </blockquote>
                           )}
-                          <p>{message.text}</p>
-                        </div>
+                          <ChatText message={message} me={me} />
+                        </BubbleContent></Bubble>
                         {chatAvailable && (
-                          <button
+                          <MessageFooter><button
                             className="chat-reply"
                             aria-label={"Reply to " + message.name}
                             onClick={() => {
@@ -656,10 +674,10 @@ function Room({ code }) {
                           >
                             <i className="ri-reply-line" aria-hidden="true" />{" "}
                             Reply
-                          </button>
+                          </button></MessageFooter>
                         )}
-                      </div>
-                    </div>
+                      </MessageContent>
+                    </Message>
                   );
                 })}
               </div>
@@ -670,8 +688,10 @@ function Room({ code }) {
                   if (!chatAvailable || sending || !text.trim()) return;
                   setSending(true);
                   try {
-                    await act("chat", { text, reply: reply?._id });
+                    await act("chat", { text, reply: reply?._id, mentionIds });
                     setText("");
+                    setMentionIds([]);
+                    setCaret(null);
                     setReply(null);
                     stick.current = true;
                     composer.current?.focus();
@@ -706,6 +726,13 @@ function Room({ code }) {
                     .map((m) => m.name + " is typing…")
                     .join(" ")}
                 </small>
+                {matches.length > 0 && <div className="mention-picker" role="group" aria-label="Mention a room member">
+                  {matches.map((member, i) => <button key={member.id} type="button"
+                    className={i === activeChoice ? "selected" : ""}
+                    onMouseDown={e => e.preventDefault()} onClick={() => chooseMention(member)}>
+                    @{member.name}
+                  </button>)}
+                </div>}
                 <div className="chat-input-row">
                   <textarea
                     rows={1}
@@ -716,14 +743,26 @@ function Room({ code }) {
                         ? "Chat is turned off"
                         : muted
                           ? "You are muted"
-                          : "Message the room…"
+                          : "Message the room… use @ to mention"
                     }
                     value={text}
                     readOnly={sending}
                     disabled={!chatAvailable}
                     maxLength={1000}
                     required
+                    onClick={e => { setCaret(e.currentTarget.selectionStart); setChoice(0); }}
                     onKeyDown={(e) => {
+                      if (matches.length && !e.nativeEvent.isComposing) {
+                        if (e.key === "Escape") { e.preventDefault(); setCaret(null); return; }
+                        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                          e.preventDefault();
+                          setChoice((activeChoice + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length);
+                          return;
+                        }
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault(); chooseMention(matches[activeChoice]); return;
+                        }
+                      }
                       if (
                         e.key === "Enter" &&
                         !e.shiftKey &&
@@ -735,6 +774,8 @@ function Room({ code }) {
                     }}
                     onChange={(e) => {
                       setText(e.target.value);
+                      setCaret(e.target.selectionStart);
+                      setChoice(0);
                       if (Date.now() - lastTyped.current > 3500) {
                         lastTyped.current = Date.now();
                         run("typing");
@@ -920,6 +961,89 @@ function Room({ code }) {
             </>
           )}
         </section>
+  );
+  return (
+    <div className="party party-room">
+      <header>
+        <Link to="/watch-party">← Watch Together</Link>
+        <h1>{room.name}</h1>
+        <p>{room.description}</p>
+        <small>
+          {connected ? "Connected" : polling ? "Connected · Periodic updates" : "Disconnected · Reconnecting…"} · {room.visibility} ·{" "}
+          {room.code} · {room.members.length}/{room.capacity} participants
+        </small>
+        <div className="room-tools">
+          <button className="party-primary" onClick={() => setModal("invite")}>
+            Invite friends
+          </button>
+          {host && (
+            <button onClick={() => setModal("settings")}>Room settings</button>
+          )}
+          <button onClick={() => setModal("leave")}>Leave</button>
+        </div>
+      </header>
+      <div className="party-layout">
+        <section className="party-stage">
+          <div className={room.media ? "room-playing" : "room-ready"}>
+            {!room.media && (
+              <i
+                className="ri-clapperboard-line room-film-icon"
+                aria-hidden="true"
+              />
+            )}
+            <h2>{room.media ? label(room.media) : "Choose the first title"}</h2>
+            {!room.media && (
+              <small>
+                {canSwitch
+                  ? "Browse movies and shows to start watching."
+                  : "Browse the catalog to find your next title."}
+              </small>
+            )}
+            {room.media && room.sharingAvailable && (
+              <SharedScreen key={[room._id, room.mediaVersion, room.shareEpoch, host].join("-")} room={room} host={host} setChatSurface={setChatSurface} />
+            )}
+            {room.media && !room.sharingAvailable && (
+              <div className="room-playback-surface" ref={playbackSurface}>
+              <Player
+                key={room.mediaVersion}
+                room={room}
+                host={host}
+                connected={connected || polling}
+                act={act}
+              />
+              {!chatSurface && <button onClick={() => playbackSurface.current?.requestFullscreen?.().catch(() => setError("Fullscreen unavailable."))}>Fullscreen with chat</button>}
+              </div>
+            )}
+            <button
+              className="party-primary"
+              onClick={() => setModal("browse")}
+            >
+              <i className="ri-search-line" aria-hidden="true" /> Browse content
+            </button>
+            {canSwitch && room.queue.length > 0 && (
+              <button onClick={() => run("next")}>Play next</button>
+            )}
+          </div>
+          {room.queue.length > 0 && (
+            <div className="room-upnext">
+              <i className="ri-play-list-2-line" aria-hidden="true" />
+              <div>
+                <small>Next in queue</small>
+                <strong>{label(room.queue[0].media)}</strong>
+              </div>
+              <button onClick={() => setTab("Queue")}>View queue</button>
+            </div>
+          )}
+        </section>
+        {chatSurface ? createPortal(
+          <>
+            <button className="fullscreen-chat-trigger" aria-expanded={chatOpen}
+              onClick={() => { setTab("Chat"); setUnread(0); setChatOpen(value => !value); }}>
+              <i className="ri-chat-3-line" aria-hidden="true" /> Chat
+            </button>
+            {chatOpen && <div className="fullscreen-chat-panel">{sidebar}</div>}
+          </>, chatSurface
+        ) : sidebar}
       </div>
       <p role="alert">{error}</p>
       {modal === "leave" && (

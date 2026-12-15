@@ -1,8 +1,8 @@
+import { useFeatures } from "../context/FeatureContext";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
-import PartyBell from "../party/Bell";
 
 const destinations = [
   { label: "Watch Together", path: "/watch-party", icon: "ri-group-line" },
@@ -38,7 +38,8 @@ export default function Nav() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, logout, contentPreferences, isAdmin } = useAuth();
-  const links = destinations.filter(({ path }) => path !== "/anime" || contentPreferences?.showAnime !== false);
+  const { enabled } = useFeatures();
+  const links = destinations.filter(({ path }) => path !== "/watch-party" || enabled("watchTogether")).filter(({ path }) => path !== "/anime" || contentPreferences?.showAnime !== false);
   const [panel, setPanel] = useState(null);
   const header = useRef(null);
   const trigger = useRef(null);
@@ -97,7 +98,6 @@ export default function Nav() {
           <CategoryLinks links={links} pathname={pathname} onNavigate={closePanel} />
         </nav>
         <div className="site-nav__tools">
-          {user && <PartyBell />}
           {isAdmin && (
             <Link to="/admin" className="site-nav__icon site-nav__admin" aria-label="Admin dashboard" title="Admin dashboard">
               <i className="ri-shield-user-line" aria-hidden="true" />

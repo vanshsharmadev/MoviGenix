@@ -58,6 +58,7 @@ const DetailsPage = ({ type: propType }) => {
   const id = media ? String(media.id) : rawId;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [activeSection, setActiveSection] = useState("about");
   const [loadTrailer, setLoadTrailer] = useState(false);
 
   // Accordion state for seasons/episodes
@@ -87,6 +88,7 @@ const DetailsPage = ({ type: propType }) => {
         setExpandedSeason(null);
         setSeasonEpisodes({});
         setLoadTrailer(false);
+        setActiveSection("about");
         const data = await getMediaDetails(apiType, rawId);
         if (!cancelled) setDetails({ path: location.pathname, media: data });
       } catch (err) {
@@ -459,6 +461,9 @@ const DetailsPage = ({ type: propType }) => {
   const title = media.title || media.name || "Untitled";
   const tagline = media.tagline;
   const overview = media.overview;
+  const cinematic = type === "movie";
+  const logos = media.images?.logos || [];
+  const titleLogo = media.logoPath || (logos.find(logo => logo.iso_639_1 === "en") || logos[0])?.file_path;
   const rating = media.vote_average ? media.vote_average.toFixed(1) : "N/A";
   const releaseDate = media.release_date || media.first_air_date || "";
 
@@ -479,7 +484,22 @@ const DetailsPage = ({ type: propType }) => {
     });
   };
   const genres = media.genres || [];
-  const runtime = media.runtime; // For movie
+  const runtime = media.runtime;
+  const canResume = isMovie ? currentContinueItem?.progress > 0 : Boolean(currentContinueItem);
+  const playTitle = (resume) => {
+    if (isMovie) {
+      startPlayback({ type, title, duration: (runtime || 120) * 60 }, !resume);
+      return;
+    }
+    const saved = resume ? currentContinueItem : null;
+    const season = saved?.season || 1;
+    const episode = saved?.episode || 1;
+    startPlayback({
+      type, season, episode,
+      title: `S${season}E${episode}`,
+      duration: saved?.duration || (type === "anime" ? 1440 : 2700),
+    }, !resume);
+  };
   const posterPath = media.poster_path;
   const backdropPath = media.backdrop_path;
   const status = media.status || "Unknown";
@@ -559,8 +579,21 @@ const DetailsPage = ({ type: propType }) => {
     ? `https://image.tmdb.org/t/p/w780${media.backdrop_path}`
     : (media.poster_path ? `https://image.tmdb.org/t/p/w500${media.poster_path}` : undefined);
 
+  const sections = [
+    ["about", "About"],
+    ...(cast.length || director ? [["cast", "Cast & crew"]] : []),
+    ...(trailerKey ? [["trailer", "Trailer"]] : []),
+    ...(media.similar?.results?.length || media.recommendations?.results?.length || genres.length
+      ? [["related", "More like this"]] : []),
+  ];
+  const shows = section => !cinematic || activeSection === section;
+  const selectSection = section => {
+    setActiveSection(section);
+    setLoadTrailer(false);
+  };
+
   return (
-    <div className="movie-detail-page min-h-screen bg-black text-white pb-16 font-[Inter]">
+    <div className={`movie-detail-page min-h-screen bg-black text-white pb-16 font-[Inter] ${cinematic ? "cinematic-detail" : ""}`}>
       <SEOHead
         title={seoTitle}
         description={seoDescription}
@@ -583,18 +616,24 @@ const DetailsPage = ({ type: propType }) => {
               <span>{categoryLabel}</span>
               {upcoming && <span>Upcoming</span>}
             </div>
-            <h1>{title}</h1>
+            <h1>{cinematic && titleLogo ? <>
+              <img src={`https://image.tmdb.org/t/p/w500${titleLogo}`} alt="" onError={e => { e.currentTarget.hidden = true; e.currentTarget.nextElementSibling.classList.remove("sr-only"); }} />
+              <span className="sr-only">{title}</span>
+            </> : title}</h1>
+            <div className="title-story">
             <div className="title-meta">
               {rating !== "N/A" && <span className="title-score" aria-label={`Rated ${rating} out of 10`}>
                 <span aria-hidden="true">★</span> {rating}<small>/10</small>
               </span>}
-              {releaseYear && <span>{releaseYear}</span>}
+              {releaseYear && <span>{String(releaseYear).replace(/[()]/g, "")}</span>}
               {isMovie && runtime > 0 && <span>{formatRuntime(runtime)}</span>}
             </div>
             {genres.length > 0 && <div className="title-genres">{genres.map(g => <span key={g.id}>{g.name}</span>)}</div>}
+            {cinematic && overview && <p className="title-synopsis">{overview}</p>}
+            {cinematic && cast.length > 0 && <p className="title-featuring">Featuring {cast.slice(0, 3).map(person => person.name).join(", ")}</p>}
+            </div>
             {tagline && <p className="title-tagline">{tagline}</p>}
             <div className={upcoming ? "title-actions" : "title-actions title-actions--released"}>
-                {!upcoming && <Link to={"/watch-party?" + new URLSearchParams({id,type:isMovie?"movie":"tv",title})}>Watch Together</Link>}
                 {/* Play / Upcoming CTA buttons */}
                 {upcoming ? (
                   /* ===== UPCOMING CONTENT UI ===== */
@@ -652,7 +691,7 @@ const DetailsPage = ({ type: propType }) => {
                     {/* Trailer button (only if trailerKey exists) */}
                     {trailerKey && (
                       <button
-                        onClick={() => setLoadTrailer(true)}
+                        onClick={() => { setActiveSection("trailer"); setLoadTrailer(true); requestAnimationFrame(() => document.getElementById("title-trailer")?.scrollIntoView({ block: "start" })); }}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/10 bg-white/5 text-gray-300 hover:bg-white/15 text-xs font-semibold backdrop-blur-sm transition cursor-pointer"
                         title="Watch Trailer"
                       >
@@ -666,71 +705,26 @@ const DetailsPage = ({ type: propType }) => {
                 ) : (
                   /* ===== RELEASED CONTENT UI ===== */
                   <>
-                    {isMovie ? (
-                      <>
-                        <button
-                          onClick={() => startPlayback({ type: type, title, duration: (runtime || 120) * 60 }, true)}
-                          className="title-play"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
-                            <path d="M8 5V19L19 12L8 5Z" />
-                          </svg>
-                          Watch Now
-                        </button>
-
-                        {currentContinueItem && currentContinueItem.progress > 0 && (
-                          <button
-                            onClick={() => startPlayback({ type: type, title, duration: (runtime || 120) * 60 })}
-                            className="gradient-btn text-white text-xs font-bold px-4 py-2.5 rounded-lg flex items-center gap-1.5 active:scale-95 transition-all shadow-lg hover:shadow-blue-500/20 cursor-pointer"
-                          >
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
-                              <path d="M8 5V19L19 12L8 5Z" />
-                            </svg>
-                            Resume Watching ({formatTime(currentContinueItem.progress)})
-                          </button>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          onClick={() =>
-                            startPlayback({
-                              type,
-                              season: 1,
-                              episode: 1,
-                              title: `S1E1`,
-                              duration: type === "anime" ? 1440 : 2700,
-                            }, true)
-                          }
-                          className="title-play"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
-                            <path d="M8 5V19L19 12L8 5Z" />
-                          </svg>
-                          Play Episode
-                        </button>
-
-                        {currentContinueItem && (
-                          <button
-                            onClick={() =>
-                              startPlayback({
-                                type,
-                                season: currentContinueItem.season || 1,
-                                episode: currentContinueItem.episode || 1,
-                                title: `S${currentContinueItem.season}E${currentContinueItem.episode}`,
-                                duration: currentContinueItem.duration || (type === "anime" ? 1440 : 2700),
-                              })
-                            }
-                            className="gradient-btn text-white text-xs font-bold px-4 py-2.5 rounded-lg flex items-center gap-1.5 active:scale-95 transition-all shadow-lg hover:shadow-blue-500/20 cursor-pointer"
-                          >
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-4 h-4">
-                              <path d="M8 5V19L19 12L8 5Z" />
-                            </svg>
-                            Continue Episode S{currentContinueItem.season}E{currentContinueItem.episode}
-                          </button>
-                        )}
-                      </>
+                    <button className="title-play" onClick={() => playTitle(canResume)}>
+                      <i className="ri-play-fill" aria-hidden="true" />
+                      {canResume ? (
+                        <>Resume <span className="title-position">
+                          {isMovie ? formatTime(currentContinueItem.progress)
+                            : `S${currentContinueItem.season || 1} E${currentContinueItem.episode || 1}`}
+                        </span></>
+                      ) : isMovie ? "Watch Now" : "Play Episode 1"}
+                    </button>
+                    {canResume && (
+                      <button className="title-secondary" onClick={() => playTitle(false)}>
+                        <i className="ri-restart-line" aria-hidden="true" />
+                        {isMovie ? "Start Over" : "Play S1 E1"}
+                      </button>
                     )}
+                    {enabled("watchTogether") && <Link className="title-secondary title-party"
+                      to={"/watch-party?" + new URLSearchParams({ id, type: isMovie ? "movie" : "tv", title })}>
+                      <i className="ri-group-line" aria-hidden="true" />
+                      Watch Together
+                    </Link>}
 
                     {/* Watchlist button (released) */}
                     <button
@@ -773,15 +767,32 @@ const DetailsPage = ({ type: propType }) => {
       </header>
 
       <div className="title-content-sheet">
-      <nav className="title-section-nav" aria-label="Title sections">
-        <a href="#title-overview">Overview <i className="ri-arrow-down-line" aria-hidden="true" /></a>
-        {cast.length > 0 && <a href="#title-cast">Cast & crew</a>}
-      </nav>
-      <section id="title-overview" className="title-summary" aria-label="Title details">
+      {cinematic ? <div className="title-section-nav" role="tablist" aria-label="Movie details">
+        {sections.map(([key, name], index) => (
+          <button key={key} id={`tab-${key}`} role="tab" aria-selected={activeSection === key}
+            tabIndex={activeSection === key ? 0 : -1} aria-controls="movie-detail-panel"
+            onClick={() => selectSection(key)}
+            onKeyDown={event => {
+              const next = { ArrowRight: (index + 1) % sections.length,
+                ArrowLeft: (index + sections.length - 1) % sections.length,
+                Home: 0, End: sections.length - 1 }[event.key];
+              if (next === undefined) return;
+              event.preventDefault();
+              selectSection(sections[next][0]);
+              event.currentTarget.parentElement.children[next].focus();
+            }}>{name}</button>
+        ))}
+      </div> : <nav className="title-section-nav" aria-label="Title sections">
+        <a href="#title-overview">Overview</a>
+        {cast.length > 0 && <a href="#title-cast">Cast &amp; crew</a>}
+      </nav>}
+      <div id={cinematic ? "movie-detail-panel" : undefined} role={cinematic ? "tabpanel" : undefined}
+        aria-labelledby={cinematic ? `tab-${activeSection}` : undefined} tabIndex={cinematic ? 0 : undefined}>
+      {shows("about") && <section id="title-overview" className="title-summary" aria-label="Title details">
         {posterPath && <img className="title-poster" src={`https://image.tmdb.org/t/p/w342${posterPath}`}
           alt={`${title} poster`} width="160" height="240" />}
         <div className="title-summary__body">
-          {overview && (
+          {!cinematic && overview && (
             <div className="title-overview">
               <h2>Overview</h2>
               <p>{overview}</p>
@@ -946,12 +957,12 @@ const DetailsPage = ({ type: propType }) => {
               </div>
             )}
         </div>
-      </section>
+      </section>}
 
       {/* Content sections */}
-      <div className="title-sections space-y-12">
+      {(shows("cast") || shows("trailer")) && <div className="title-sections space-y-12">
         {/* Cast & Crew Horizontal Slider */}
-        {cast.length > 0 && (
+        {shows("cast") && cast.length > 0 && (
           <div id="title-cast">
             <h2 className="text-2xl font-bold mb-4 border-l-4 border-yellow-400 pl-3">
               Cast & Actors
@@ -1002,40 +1013,31 @@ const DetailsPage = ({ type: propType }) => {
         )}
 
         {/* YouTube Trailer Section (Movies only) */}
-        {isMovie && (
+        {shows("trailer") && isMovie && (
           trailerKey ? (
-            <div>
-              <h2 className="text-2xl font-bold mb-4 border-l-4 border-yellow-400 pl-3">
-                Official Trailer
-              </h2>
-              <div className="relative w-full aspect-video rounded-xl overflow-hidden shadow-2xl border border-white/5 bg-zinc-950">
+            <section id="title-trailer" aria-labelledby="trailer-heading">
+              <div className="trailer-heading">
+                <h2 id="trailer-heading">Official trailer</h2>
+                <a href={`https://www.youtube.com/watch?v=${trailerKey}`} target="_blank" rel="noopener noreferrer">
+                  Watch on YouTube <i className="ri-external-link-line" aria-hidden="true" />
+                </a>
+              </div>
+              <div className="trailer-frame">
                 {loadTrailer ? (
                   <iframe
-                    className="absolute inset-0 w-full h-full"
-                    src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&rel=0&modestbranding=1`}
-                    title={`${title} Trailer`}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&rel=0`}
+                    title={`${title} trailer`} allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
                     allowFullScreen
-                  ></iframe>
+                  />
                 ) : (
-                  <div 
-                    onClick={() => setLoadTrailer(true)}
-                    className="absolute inset-0 w-full h-full cursor-pointer group flex items-center justify-center bg-cover bg-center"
-                    style={{ backgroundImage: backdropPath ? `url(https://image.tmdb.org/t/p/w780${backdropPath})` : "none" }}
-                  >
-                    {/* Dark overlay */}
-                    <div className="absolute inset-0 bg-black/40 group-hover:bg-black/60 transition-colors duration-300"></div>
-                    
-                    {/* Play Icon */}
-                    <div className="relative z-10 w-16 h-16 rounded-full bg-red-600 group-hover:bg-red-500 text-white flex items-center justify-center shadow-xl group-hover:scale-110 transition-all duration-300">
-                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-8 h-8 ml-1">
-                        <path d="M8 5v14l11-7z" />
-                      </svg>
-                    </div>
-                  </div>
+                  <button type="button" aria-label={`Play trailer for ${title}`} onClick={() => setLoadTrailer(true)}>
+                    <img src={`https://i.ytimg.com/vi/${trailerKey}/hqdefault.jpg`} alt="" loading="lazy"
+                      onError={e => { e.currentTarget.hidden = true; }} />
+                    <span className="trailer-play"><i className="ri-play-fill" aria-hidden="true" />Play trailer</span>
+                  </button>
                 )}
               </div>
-            </div>
+            </section>
           ) : (
             <div className="bg-gray-900/40 border border-gray-800 rounded-xl p-8 text-center text-gray-400">
               No official trailer available.
@@ -1214,10 +1216,10 @@ const DetailsPage = ({ type: propType }) => {
             </div>
           </div>
         )}
-      </div>
+      </div>}
 
       {/* Similar & Recommendations Slider lists */}
-      <div className="mt-6">
+      {shows("related") && <div id="title-related" className="mt-6">
         {(type === "movie" || type === "cartoon") && media.similar?.results && media.similar.results.length > 0 && (
           <MediaSlider
             title={type === "cartoon" ? "Similar Cartoons" : "Similar Movies"}
@@ -1257,10 +1259,10 @@ const DetailsPage = ({ type: propType }) => {
             type={type}
           />
         )}
-      </div>
+      </div>}
 
-      {(genres.length > 0 || director) && <section className="title-discover" aria-label="Explore related content">
-        {genres.length > 0 && <div className="title-discover__genres">
+      {((shows("related") && genres.length > 0) || (shows("cast") && director)) && <section className="title-discover" aria-label="Explore related content">
+        {shows("related") && genres.length > 0 && <div className="title-discover__genres">
           <h2>Explore these genres</h2>
           <p>Find more stories that match your taste.</p>
           <div>{genres.map(g => {
@@ -1268,12 +1270,14 @@ const DetailsPage = ({ type: propType }) => {
             return <Link key={g.id} to={`/${pathType}/popular?genre=${g.id}`}>{g.name}<i aria-hidden="true" className="ri-arrow-right-up-line" /></Link>;
           })}</div>
         </div>}
-        {director && <Link className="title-discover__director" to={`/person/${generateSlug(director.name, director.id)}`}>
+        {shows("cast") && director && <Link className="title-discover__director" to={`/person/${generateSlug(director.name, director.id)}`}>
           {director.profile_path ? <img src={`https://image.tmdb.org/t/p/w185${director.profile_path}`} alt="" width="48" height="48" loading="lazy" /> : <span className="title-discover__avatar"><i className="ri-user-line" aria-hidden="true" /></span>}
           <span><small>BEHIND THE CAMERA</small><strong>{director.name}</strong><span>View profile & filmography</span></span>
           <i className="ri-arrow-right-up-line" aria-hidden="true" />
         </Link>}
       </section>}
+
+      </div>
 
       </div>
 
@@ -1286,7 +1290,7 @@ const DetailsPage = ({ type: propType }) => {
           </div>
         }>
           <VideoPlayer
-            onWatchTogether={() => navigate("/watch-party?" + new URLSearchParams({id,type:isMovie?"movie":"tv",title,season:playingVideo.season || 1,episode:playingVideo.episode || 1}))}
+            onWatchTogether={enabled("watchTogether") ? () => navigate("/watch-party?" + new URLSearchParams({id,type:isMovie?"movie":"tv",title,season:playingVideo.season || 1,episode:playingVideo.episode || 1})) : undefined}
             type={playingVideo.type}
             id={id}
             season={playingVideo.season}

@@ -76,7 +76,7 @@
 /* Refined detail surfaces and action hierarchy. */
 .movie-detail-page { background: #0a0a0b; }
 .movie-detail-page .title-hero { background: #101012; }
-.movie-detail-page .title-hero__image { object-position: 65% 30%; opacity: .8; }
+.movie-detail-page .title-hero__image { object-position: 65% 30%; opacity: .92; }
 .movie-detail-page .title-hero::after {
   background: linear-gradient(0deg, #0a0a0b 0%, #0a0a0b15 50%, #0005 100%), linear-gradient(90deg, #0a0a0bf5 0%, #0a0a0bce 35%, #0a0a0b25 100%);
 }
@@ -84,8 +84,8 @@
 .movie-detail-page .title-back { border: 1px solid #ffffff20; background: #11111160; border-radius: 100px; padding: 6px 14px; font-size: 12px; backdrop-filter: blur(12px); transition: background .2s; }
 .movie-detail-page .title-back:hover { background: #ffffff18; }
 .movie-detail-page .title-kicker { color: #b9c0d1; font-size: 10px; letter-spacing: .2em; }
-.movie-detail-page .title-kicker::before { background: linear-gradient(90deg, #3985ff, #ed3b8c); }
-.movie-detail-page .title-intro h1 { font-size: clamp(2.6rem, 6vw, 5.4rem); max-width: 13ch; margin-block: 16px 20px; font-weight: 700; }
+.movie-detail-page .title-kicker::before { background: #e5c886; }
+.movie-detail-page .title-intro h1 { font-size: clamp(2.6rem, 6vw, 5.4rem); max-width: 17ch; letter-spacing: -.012em; margin-block: 16px 20px; font-weight: 700; }
 .movie-detail-page .title-meta { font-size: 13px; gap: 12px; color: #bebec6; }
 .movie-detail-page .title-score { color: #f3f3f5; }
 .movie-detail-page .title-genres { margin-top: 18px; gap: 8px; }
@@ -94,8 +94,8 @@
 .movie-detail-page .title-actions { margin-top: 28px; gap: 10px; }
 .movie-detail-page .title-actions button { min-height: 46px; border-radius: 10px; padding-inline: 18px; font-size: 12px; transition: background .2s, border-color .2s, transform .2s; }
 .movie-detail-page .title-actions button:disabled { opacity: .45; cursor: not-allowed; }
-.movie-detail-page .title-play { background: #f5f5f7; color: #121214; padding-inline: 26px; box-shadow: 0 4px 20px #0003; }
-.movie-detail-page .title-play:hover { background: #dedee5; transform: translateY(-1px); }
+.movie-detail-page .title-play { background: #e5c886; color: #121214; padding-inline: 26px; box-shadow: 0 4px 20px #0003; }
+.movie-detail-page .title-play:hover { background: #f4dca7; transform: translateY(-1px); }
 .title-section-nav { display: flex; gap: 28px; width: min(88%, 1240px); margin: 0 auto; border-bottom: 1px solid #ffffff12; }
 .title-section-nav a { display: flex; gap: 12px; align-items: center; color: #a7a7b1; font-size: 12px; padding: 18px 0; border-bottom: 2px solid transparent; }
 .title-section-nav a:hover { color: #fff; border-color: #8daeff; }
@@ -112,7 +112,7 @@
 .movie-detail-page .title-sections { margin-top: 36px; }
 .movie-detail-page .title-sections h2 { border-left: 0; padding-left: 0; font-size: 21px; font-weight: 600; letter-spacing: -.025em; }
 @media (max-width: 640px) {
-  .movie-detail-page .title-hero__inner { min-height: 580px; padding-block: 5rem 2rem; gap: 7rem; }
+  .movie-detail-page .title-hero__inner { min-height: 580px; padding-block: 5rem 2rem; gap: 4rem; }
   .movie-detail-page .title-hero::after { background: linear-gradient(0deg, #0a0a0b 0%, #0a0a0be8 35%, #0a0a0b30 85%, #0007); }
   .movie-detail-page .title-intro h1 { max-width: 100%; }
   .movie-detail-page .title-actions--released { width: 100%; }
@@ -173,3 +173,90 @@
   box-shadow: 0 -24px 60px #0003;
 }
 .movie-detail-page .title-section-nav { border-top: 0; }
+
+.movie-detail-page .title-intro { width: min(100%, 54rem); }
+.movie-detail-page .title-actions--released > :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 16px;
+  font-size: 13px;
+  border-radius: 12px;
+}
+.title-secondary {
+  color: #f5f4f2;
+  background: #202023cc;
+  border: 1px solid #ffffff26;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+.title-secondary:hover { background: #303034; border-color: #e5c88680; }
+.title-actions i { font-size: 18px; line-height: 1; }
+.title-position { border-left: 1px solid #17130a40; padding-left: 9px; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .movie-detail-page .title-actions--released > :is(button, a) { padding-inline: 6px; gap: 5px; }
+  .title-play + .title-party { grid-column: 1 / -1; }
+}
+
+/* Movie masthead: reserve the upper frame for the artwork. */
+.cinematic-detail .title-hero__inner {
+  width: min(94%, 1480px);
+  min-height: clamp(540px, 77svh, 850px);
+  padding-block: 5.5rem 2rem;
+}
+.cinematic-detail .title-hero__image { opacity: 1; object-position: center 26%; height: 82svh; }
+.cinematic-detail .title-hero::after {
+  background: linear-gradient(0deg,#000000 0%,#000000ae 24%,transparent 68%),
+    linear-gradient(90deg,#08090a70,transparent 75%);
+}
+.cinematic-detail .title-intro {
+  width: 100%; display: grid; align-items: end;
+  grid-template-columns: minmax(18rem,.85fr) minmax(0,1.35fr);
+  grid-template-areas: "kind story" "title story" "tag story" "actions story";
+  column-gap: clamp(2rem,5vw,6rem);
+}
+.cinematic-detail .title-kicker { grid-area: kind; color: #eee2c6; }
+.cinematic-detail .title-intro h1 { grid-area: title; margin: .75rem 0; font-size: clamp(3rem,5vw,5.5rem); }
+.cinematic-detail h1 img { max-width: min(100%, 23rem); max-height: 6.5rem; object-fit: contain; object-position: left bottom; }
+.cinematic-detail .title-tagline { grid-area: tag; color: #efe2c4; margin: 0; }
+.cinematic-detail .title-actions { grid-area: actions; margin-top: 1rem; gap: 7px; }
+.cinematic-detail .title-story { grid-area: story; max-width: 62ch; padding-bottom: 3px; text-shadow: 0 1px 5px #000; }
+.cinematic-detail .title-meta { color: #f0ece4; font-weight: 600; }
+.cinematic-detail .title-genres { margin-top: .6rem; }
+.title-synopsis { margin-top: .8rem; color: #fff; line-height: 1.55; text-wrap: pretty; }
+.title-featuring { margin-top: .6rem; color: #d6d2cc; font-size: .84rem; }
+.cinematic-detail .title-content-sheet { border: 0; border-radius: 0; background: #000; box-shadow: none; }
+.cinematic-detail .title-section-nav { width: min(94%,1480px); overflow-x: auto; white-space: nowrap; gap: clamp(1rem,3vw,3rem); }
+.cinematic-detail .title-section-nav a { font-size: .9rem; color: #d8d6d0; }
+.cinematic-detail .title-section-nav a:is(:hover,:focus-visible) { color: #fff; border-color: #e5c886; }
+#title-trailer, #title-related { scroll-margin-top: 5rem; }
+@media (max-width: 760px) {
+  .cinematic-detail .title-hero__inner { width: 90%; min-height: 75svh; gap: clamp(8rem,25svh,15rem); padding-bottom: 1.5rem; }
+  .cinematic-detail .title-intro { grid-template-columns: 1fr; grid-template-areas: "kind" "title" "tag" "story" "actions"; }
+  .cinematic-detail .title-story { margin-top: .6rem; }
+  .cinematic-detail .title-hero::after { background: linear-gradient(0deg,#000000 0%,#000000ee 30%,#00000099 58%,transparent 88%); }
+  .cinematic-detail .title-synopsis { font-size: .9rem; }
+}
+
+.cinematic-detail .title-section-nav [role="tab"] {
+  flex: none; padding: 1rem .15rem; min-height: 46px;
+  color: #c1bdba; border-bottom: 2px solid transparent; cursor: pointer;
+}
+.cinematic-detail .title-section-nav [aria-selected="true"] {
+  color: #fff; border-bottom-color: #e5c886;
+}
+
+#title-trailer { width: min(100%, 60rem); margin-inline: auto; }
+.trailer-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin-bottom: .85rem; }
+.trailer-heading a { color: #d2c4a8; font-size: .8rem; padding-block: .4rem; }
+.trailer-heading a:hover { text-decoration: underline; }
+.trailer-frame { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid #323031; border-radius: 14px; background: #131314; }
+.trailer-frame > :is(iframe,button), .trailer-frame img { width: 100%; height: 100%; }
+.trailer-frame button { display: grid; place-items: center; cursor: pointer; }
+.trailer-frame img { position: absolute; inset: 0; object-fit: cover; }
+.trailer-frame button::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent, #0006); }
+.trailer-play { z-index: 1; display: inline-flex; align-items: center; gap: .45rem; border-radius: 2rem; padding: .75rem 1.15rem; background: #e5c886; color: #201a10; font-size: .88rem; font-weight: 650; }
+.trailer-frame:focus-within { outline: 2px solid #e5c886; outline-offset: 3px; }

@@ -102,8 +102,8 @@
 }
 .party-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr));
+  gap: 1rem;
 }
 .party-log {
   max-height: 45vh;
@@ -669,12 +669,16 @@
   color: #dfc6f4;
   font-size: 0.68rem;
 }
-.chat-bubble {
-  background: #2b272f;
-  border: 1px solid #403946;
-  border-radius: 0.2rem 0.85rem 0.85rem 0.85rem;
-  padding: 0.55rem 0.8rem;
+.chat-thread .chat-bubble {
+  background: #29292c;
+  color: #fafafa;
+  border: 0;
+  border-radius: 1.25rem;
+  padding: .55rem .85rem;
+  overflow-wrap: anywhere;
 }
+.chat-thread .chat-content { width: auto; flex: 0 1 auto; gap: .15rem; }
+.chat-thread .chat-avatar { min-width: 0; align-self: center; }
 .chat-bubble p {
   margin: 0;
   white-space: pre-wrap;
@@ -682,15 +686,13 @@
   line-height: 1.45;
 }
 .chat-own {
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 .chat-own .chat-byline {
   justify-content: flex-end;
 }
-.chat-own .chat-bubble {
-  background: #392d43;
-  border-color: #574262;
-  border-radius: 0.85rem 0.2rem 0.85rem 0.85rem;
+.chat-thread .chat-own .chat-bubble {
+  background: #2449b9;
 }
 .chat-bubble blockquote,
 .chat-preview {
@@ -967,3 +969,110 @@
   text-align: center;
   pointer-events: none;
 }
+
+.room-member-stack { display: flex; align-items: center; margin: 8px 0; padding-left: 2px; }
+.room-member-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: -2px;
+  overflow: hidden;
+  border: 2px solid #19171d;
+  border-radius: 50%;
+  background: #40394b;
+  color: #fff;
+  font: 600 12px/1 system-ui, sans-serif;
+}
+.room-member-face + .room-member-face { margin-left: -8px; }
+.room-member-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.room-member-face img[hidden] { display: none; }
+.room-member-extra { background: #302d33; }
+
+.party .directory-room {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  background: #161619;
+  border-color: #343438;
+}
+.directory-room__art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  aspect-ratio: 2 / 1;
+  color: #d8c392;
+  background: radial-gradient(at top left, #453c30, #212125 70%);
+}
+.directory-room__art > i { font-size: 2rem; }
+.directory-room__art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.directory-room__art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 55%, #161619); pointer-events: none; }
+.directory-room__status { position: absolute; top: 12px; left: 12px; z-index: 1; display: flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 20px; background: #101012ed; color: #fff; font-size: .75rem; }
+.directory-room__body { flex: 1; display: flex; flex-direction: column; gap: .75rem; padding: .75rem 1rem 1rem; overflow-wrap: anywhere; }
+.directory-room__identity > span { font-size: .8rem; color: #dfca99; }
+.party .directory-room h3 { font: 650 1.2rem/1.35 Inter, system-ui, sans-serif; margin-top: 3px; }
+.party .directory-room p { margin: 0; font-size: .875rem; color: #cfccd1; }
+.directory-room__host, .directory-room__members { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; color: #bbb8bf; font-size: .76rem; }
+.directory-room__members { margin-top: auto; padding-top: .7rem; border-top: 1px solid #323237; }
+.directory-room__members .room-member-stack { margin: 0; }
+.party .directory-room__join { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: 0; padding-inline: 14px; background: #e5c886; color: #211b10; font-size: .9rem; font-weight: 650; }
+.party .directory-room__join:hover { background: #f4daa3; }
+.party .directory-room__join:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+
+.party .fullscreen-chat-trigger {
+  position: absolute; z-index: 6; top: .75rem; left: .75rem;
+  display: inline-flex; gap: .5rem; align-items: center;
+  background: #18181bed; color: white; border: 1px solid #ffffff40;
+}
+.fullscreen-chat-panel {
+  position: absolute; z-index: 7; right: .65rem; bottom: 3.5rem;
+  width: min(23rem, calc(100% - 1.3rem)); height: min(34rem, calc(100% - 7rem));
+  color: #f6f5fa; text-align: left;
+}
+.party .fullscreen-chat-panel .room-sidebar {
+  display: flex; flex-direction: column; height: 100%; margin: 0;
+  background: #151419f5; overflow: hidden; padding: .8rem; contain: none;
+}
+.party-chat-heading { display: flex; justify-content: space-between; align-items: center; }
+.room-playback-surface:fullscreen { display: grid; align-content: center; background: black; }
+.room-playback-surface:fullscreen iframe { max-height: 100dvh; }
+
+/* Region Capture records the pixels within shared-picture, including anything
+   overlapping it. Keep the host's chat and controls in separate grid cells. */
+.party .shared-host-stage {
+  display: grid;
+  grid-template: "picture picture" minmax(0, 1fr) "controls chat" auto / minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.party .shared-host-stage:has(> .fullscreen-chat-panel) {
+  grid-template: "picture panel" minmax(0, 1fr) "controls chat" auto / minmax(0, 1fr) min(22rem, 40%);
+}
+.shared-host-stage > .shared-picture { grid-area: picture; overflow: hidden; }
+.shared-host-stage > .shared-toolbar { grid-area: controls; }
+.party .shared-host-stage > .fullscreen-chat-trigger {
+  position: static; grid-area: chat; justify-self: end; align-self: center;
+}
+.shared-host-stage > .fullscreen-chat-panel {
+  position: static; grid-area: panel; width: 100%; height: 100%; min-height: 0; overflow: hidden;
+}
+.shared-host-stage > .shared-fullscreen-hint { display: none; }
+@media (max-width: 650px) and (orientation: portrait) {
+  .party .shared-host-stage:has(> .fullscreen-chat-panel) {
+    grid-template: "picture picture" minmax(0, 1fr) "panel panel" minmax(0, 42%) "controls chat" auto / minmax(0, 1fr) auto;
+  }
+}
+
+.party .room-mention { color: #fff; background: #ffffff24; border-radius: .3em; font-weight: 650; }
+.mention-picker { max-height: 8rem; overflow-y: auto; background: #202024; padding: .25rem; border-radius: .6rem; }
+.party .mention-picker button { display: block; width: 100%; text-align: left; margin: 0; background: transparent; }
+.party .mention-picker button:is(.selected,:hover,:focus-visible) { background: #3b3740; }
+
+.party-toast { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); z-index: 90; width: min(22rem, calc(100vw - 2rem)); padding: 1rem 2.75rem 1rem 1rem; background: #201f23; color: #fafafa; border: 1px solid #48444a; border-radius: 14px; box-shadow: 0 8px 32px #0007; font: 14px/1.45 Inter, sans-serif; }
+.party-toast p { margin: .4rem 0; overflow-wrap: anywhere; max-height: 8rem; overflow-y: auto; }
+.party-toast button { color: #e5c886; cursor: pointer; padding: .3rem 0; }
+.party-toast .party-toast-close { position: absolute; top: .3rem; right: .3rem; width: 36px; height: 36px; color: #ddd; font-size: 20px; }

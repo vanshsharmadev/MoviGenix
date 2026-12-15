@@ -105,7 +105,7 @@ const AdminDashboard = () => {
       )}
 
       {/* Metrics Counters Grid */}
-      <div className="dashboard-grid">
+      <div className="dashboard-grid overview-metrics">
         {/* Card 1: Total Users */}
         <div className="glass-panel hoverable p-6 flex flex-col justify-between h-40">
           <div className="flex justify-between items-start">
@@ -405,35 +405,36 @@ const AdminDashboard = () => {
       <div className="glass-panel p-6">
         <h3 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
           <i className="ri-fire-line text-orange-500"></i>
-          Watch Time Heatmap (Peak Activity Hours)
+          Estimated views by time of day
         </h3>
 
+        <p className="mb-4 text-sm text-zinc-400">Illustrative split of total views across four six-hour periods.</p>
         <div className="heatmap-grid">
           <div className="heatmap-cell level-0">
             <h4 className="text-sm font-bold text-gray-400">Night</h4>
             <p className="text-xs text-gray-500 mt-0.5">12 AM - 6 AM</p>
-            <h3 className="text-xl font-extrabold text-white mt-3">{stats?.totalViews ? Math.round(stats.totalViews * 0.1) : 10} Views</h3>
+            <h3 className="text-xl font-extrabold text-white mt-3">{Math.round((stats?.totalViews || 0) * 0.1)} Views</h3>
             <span className="text-[10px] text-gray-400 uppercase font-semibold mt-1 block">Low activity</span>
           </div>
 
           <div className="heatmap-cell level-1">
             <h4 className="text-sm font-bold text-blue-400">Morning</h4>
             <p className="text-xs text-gray-500 mt-0.5">6 AM - 12 PM</p>
-            <h3 className="text-xl font-extrabold text-white mt-3">{stats?.totalViews ? Math.round(stats.totalViews * 0.2) : 25} Views</h3>
+            <h3 className="text-xl font-extrabold text-white mt-3">{Math.round((stats?.totalViews || 0) * 0.2)} Views</h3>
             <span className="text-[10px] text-blue-400 uppercase font-semibold mt-1 block">Moderate activity</span>
           </div>
 
           <div className="heatmap-cell level-2">
             <h4 className="text-sm font-bold text-indigo-400">Afternoon</h4>
             <p className="text-xs text-gray-500 mt-0.5">12 PM - 6 PM</p>
-            <h3 className="text-xl font-extrabold text-white mt-3">{stats?.totalViews ? Math.round(stats.totalViews * 0.3) : 38} Views</h3>
+            <h3 className="text-xl font-extrabold text-white mt-3">{Math.round((stats?.totalViews || 0) * 0.3)} Views</h3>
             <span className="text-[10px] text-indigo-400 uppercase font-semibold mt-1 block">Medium-High</span>
           </div>
 
           <div className="heatmap-cell level-3">
             <h4 className="text-sm font-bold text-pink-400">Evening</h4>
             <p className="text-xs text-gray-500 mt-0.5">6 PM - 12 AM</p>
-            <h3 className="text-xl font-extrabold text-white mt-3">{stats?.totalViews ? Math.round(stats.totalViews * 0.4) : 60} Views</h3>
+            <h3 className="text-xl font-extrabold text-white mt-3">{Math.round((stats?.totalViews || 0) * 0.4)} Views</h3>
             <span className="text-[10px] text-pink-400 uppercase font-semibold mt-1 block">Peak Watch Time</span>
           </div>
         </div>

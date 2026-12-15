@@ -4,7 +4,7 @@ import { api } from "./client";
 import { enterPlayerFullscreen } from "./fullscreen";
 import { getSecurePlayerUrl } from "../services/api";
 
-export default function SharedScreen({ room, host }) {
+export default function SharedScreen({ room, host, setChatSurface }) {
   const surface = useRef(null), picture = useRef(null), video = useRef(null), audio = useRef(null);
   const session = useRef(null), capture = useRef(null), starting = useRef(false);
   const [source, setSource] = useState(null), [ready, setReady] = useState(false);
@@ -83,6 +83,12 @@ export default function SharedScreen({ room, host }) {
     };
   }, [host]);
 
+  useEffect(() => {
+    if (!full && !(host && live)) return;
+    setChatSurface(surface.current);
+    return () => setChatSurface(null);
+  }, [full, host, live, setChatSurface]);
+
   async function share() {
     const rtc = session.current;
     if (!rtc || starting.current || capture.current) return;
@@ -133,7 +139,7 @@ export default function SharedScreen({ room, host }) {
   }
 
   return (
-    <div className={'shared-screen' + (host && live && !full ? ' shared-screen-expanded' : '')} ref={surface}>
+    <div className={'shared-screen' + (host && (full || live) ? ' shared-host-stage' : '') + (host && live && !full ? ' shared-screen-expanded' : '')} ref={surface}>
       <div className="shared-picture" ref={picture}>
         {host ? source?.nativeUrl ? <video src={source.nativeUrl} controls playsInline /> :
           source?.embedUrl && <iframe title={title} src={source.embedUrl} allow="autoplay; encrypted-media" /> :

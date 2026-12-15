@@ -1,3 +1,4 @@
+import PartyToasts from "./party/PartyToasts";
 import { useFeatures } from "./context/FeatureContext";
 import "./components/Nav.css";
 import React, { Suspense, useEffect } from "react";
@@ -78,8 +79,9 @@ const App = () => {
         </nav>
       )}
       {!playbackTab && !isAdminRoute && !isAuthPage && <Nav key={location.pathname} />}
+      {user && enabled("watchTogether") && !isAuthPage && !isAdminRoute && <PartyToasts key={user._id || user.id} />}
       <main id="main-content" className="min-h-screen bg-black">
-        {((location.pathname === "/search" && !enabled("search")) || (location.pathname === "/forgot-password" && !enabled("passwordReset"))) ? <div className="min-h-screen grid place-content-center text-center text-white gap-4 px-6"><h1 className="text-2xl font-semibold">Temporarily unavailable</h1><p className="text-gray-400">This feature is currently paused. Please try again later.</p><Link to="/" className="text-blue-400">Back to home</Link></div> : <Approute />}
+        {((/^\/watch-party(?:\/|$)/.test(location.pathname) && !enabled("watchTogether")) || (location.pathname === "/search" && !enabled("search")) || (location.pathname === "/forgot-password" && !enabled("passwordReset"))) ? <div className="min-h-screen grid place-content-center text-center text-white gap-4 px-6"><h1 className="text-2xl font-semibold">Temporarily unavailable</h1><p className="text-gray-400">This feature is currently paused. Please try again later.</p><Link to="/" className="text-blue-400">Back to home</Link></div> : <Approute />}
       </main>
       {!playbackTab && <ProfileCompletionModal />}
     </Suspense>

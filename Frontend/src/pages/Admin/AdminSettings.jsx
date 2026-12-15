@@ -4,7 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import Loader from "../../components/Loader";
 import "./Admin.scss";
 
-const AdminSettings = () => {
+const AdminSettings = ({ compact = false }) => {
   const { user } = useAuth();
   const [simulationActive, setSimulationActive] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -84,7 +84,7 @@ const AdminSettings = () => {
     }
   };
 
-  if (loading) return <Loader />;
+  if (loading) return compact ? <p role="status">Loading settings…</p> : <Loader />;
 
   return (
     <div className="space-y-8 max-w-4xl">
