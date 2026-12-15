@@ -1,4 +1,9 @@
 const mongoose = require("mongoose");
+const fs = require("node:fs");
+const path = require("node:path");
+const directory = path.join(__dirname, "feature-definitions");
+const definitions = fs.readdirSync(directory).filter(file => file.endsWith(".json"))
+  .map(file => JSON.parse(fs.readFileSync(path.join(directory, file), "utf8")));
 const catalog = [
   [
     "phoneLogin",
@@ -66,7 +71,7 @@ const catalog = [
   name,
   category,
   description,
-}));
+})).concat(definitions.map(({ key, name, category, description }) => ({ key, name, category, description })));
 const schema = new mongoose.Schema(
   {
     _id: String,
@@ -131,21 +136,26 @@ function featureForPath(path) {
   if (path.startsWith("/api/auth/continue-watching")) return "watchHistory";
   if (path === "/api/auth/notify-me") return "notifications";
   if (path.startsWith("/api/ads/player/")) return "ads";
-  return null;
+  return definitions.find(({ apiPrefix }) =>
+    apiPrefix && (path === apiPrefix || path.startsWith(apiPrefix + "/"))
+  )?.key ?? null;
 }
 async function enforce(req, res, next) {
   const key = featureForPath(req.path.replace(/\/+$/, ""));
   if (!key) return next();
   try {
-    const feature = await Feature.findById(key).lean();
-    if (feature?.enabled === false)
+    const keys = key === "playback" && req.query?.party === "1" ? [key, "watchTogether"] : [key];
+    for (const candidate of keys) {
+      const feature = await Feature.findById(candidate).lean();
+      if (feature?.enabled === false)
       return res
         .status(403)
         .json({
           code: "FEATURE_DISABLED",
-          feature: key,
-          error: `${catalog.find((item) => item.key === key).name} is temporarily unavailable.`,
+          feature: candidate,
+          error: `${catalog.find((item) => item.key === candidate).name} is temporarily unavailable.`,
         });
+    }
     next();
   } catch (error) {
     next(error);

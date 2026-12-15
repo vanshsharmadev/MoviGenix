@@ -1,3 +1,4 @@
+const { findMentions } = require("./mentions");
 const router = require("express").Router();
 const bcrypt = require("bcrypt");
 const { randomBytes } = require("crypto");
@@ -84,6 +85,7 @@ async function record(
   recipients = [],
   publicChanged = false,
   reply = null,
+  mentions = [],
 ) {
   await Event.create(
     [
@@ -95,6 +97,7 @@ async function record(
         name: user.name,
         avatar: user.avatar,
         reply,
+        mentions,
         recipients,
         publicChanged,
       },
@@ -191,6 +194,13 @@ router.get("/rooms", async (req, res) => {
         media: 1,
         host: "$owner.name",
         avatar: "$owner.avatar",
+        memberPreview: {
+          $map: {
+            input: { $slice: ["$members", 3] },
+            as: "member",
+            in: { name: "$$member.name", avatar: "$$member.avatar" },
+          },
+        },
         capacity: 1,
         count: 1,
         ended: 1,
@@ -254,16 +264,49 @@ router.get("/notifications", async (req, res) => {
     await Event.find({ recipients: actor(req).id })
       .sort({ _id: -1 })
       .limit(50)
-      .select("text room read createdAt")
+      .select("kind name text room read createdAt")
       .lean()
       .then((rows) =>
         rows.map((r) => ({ ...r, read: r.read.includes(actor(req).id) })),
       ),
   );
 });
+router.post("/notifications/claim", async (req, res) => {
+  const id = actor(req).id;
+  const eventId = req.body?.id;
+  check(typeof eventId === "string" && /^[a-f0-9]{24}$/i.test(eventId), "Invalid notification.");
+  const result = await Event.updateOne(
+    { _id: eventId, recipients: id, read: { $ne: id } },
+    { $addToSet: { read: id } },
+  );
+  res.json({ claimed: result.modifiedCount === 1 });
+});
+router.post("/rooms/:code/message-notifications", async (req, res) => {
+  const id = actor(req).id;
+  const muted = req.body?.muted;
+  check(typeof muted === "boolean", "Choose a valid notification setting.");
+  const updated = await mongoose.connection.transaction(async session => {
+    const room = await getRoom(req.params.code, session);
+    member(room, id);
+    room.members.find(m => m.id === id).messageNotificationsMuted = muted;
+    room.markModified("members");
+    await room.save({ session });
+    if (muted) await Event.updateMany(
+      { room: String(room._id), kind: "chat", recipients: id, read: { $ne: id } },
+      { $addToSet: { read: id } }, { session },
+    );
+    return snapshot(room);
+  });
+  res.json(updated);
+});
 router.post("/notifications/read", async (req, res) => {
+  const filter = { recipients: actor(req).id, read: { $ne: actor(req).id } };
+  if (req.body?.id !== undefined) {
+    check(typeof req.body.id === "string" && /^[a-f0-9]{24}$/i.test(req.body.id), "Invalid notification.");
+    filter._id = req.body.id;
+  }
   await Event.updateMany(
-    { recipients: actor(req).id, read: { $ne: actor(req).id } },
+    filter,
     { $addToSet: { read: actor(req).id } },
   );
   res.sendStatus(204);
@@ -290,7 +333,7 @@ router.get("/rooms/:code/messages", async (req, res) => {
   res.json(
     (
       await Event.find(filter)
-        .select("kind text name avatar sender reply createdAt")
+        .select("kind text name avatar sender reply mentions createdAt")
         .sort({ _id: -1 })
         .limit(50)
         .lean()
@@ -347,7 +390,7 @@ router.post("/rooms/:code/join", async (req, res) => {
       "system",
       user.name + " joined the room.",
       session,
-      [room.host],
+      room.members.filter(m => m.id !== user.id).map(m => m.id),
       room.visibility === "public",
     );
     if (room.members.length === room.capacity)
@@ -447,18 +490,23 @@ router.post("/rooms/:code/action", async (req, res) => {
       "leave",
       "playSuggestion",
     ].includes(action);
+    const mentions = action === "chat" ? findMentions(text, room.members, data.mentionIds) : [];
+    const chatRecipients = action === "chat"
+      ? room.members.filter(m => m.id !== user.id && !m.messageNotificationsMuted).map(m => m.id)
+      : [];
     await record(
       room,
       user,
       action === "chat" ? "chat" : "system",
       text,
       session,
-      notify ? recipients : [],
+      notify ? recipients : chatRecipients,
       ((publicBefore || room.visibility === "public") &&
         (notify || (action === "control" && data.operation === "ended"))) ||
         (action === "settings" &&
           (publicBefore || room.visibility === "public")),
       action === "chat" ? data.reply : null,
+      mentions,
     );
     return action === "leave" ? {} : snapshot(room);
   });

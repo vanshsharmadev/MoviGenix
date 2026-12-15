@@ -3,8 +3,8 @@ const assert=require("node:assert/strict");
 const {featureForPath,update,enforce}=require("../src/features");
 const mongoose=require("mongoose");
 test("feature rules protect public operations without locking admin access",()=>{
-  for(const [path,key] of [["/api/auth/phone/verify","phoneLogin"],["/api/auth/google","googleLogin"],["/api/movies/embed/tv/1/1/1","playback"],["/api/auth/favorites/toggle","favorites"],["/api/ads/player/active","ads"]]) assert.equal(featureForPath(path),key);
-  for(const path of ["/api/admin/features","/api/auth/admin/login","/api/auth/logout","/api/ads/admin/ads"]) assert.equal(featureForPath(path),null);
+  for(const [path,key] of [["/api/auth/phone/verify","phoneLogin"],["/api/watch-party","watchTogether"],["/api/watch-party/rooms/example","watchTogether"],["/api/auth/google","googleLogin"],["/api/movies/embed/tv/1/1/1","playback"],["/api/auth/favorites/toggle","favorites"],["/api/ads/player/active","ads"]]) assert.equal(featureForPath(path),key);
+  for(const path of ["/api/watch-party-extra","/api/admin/features","/api/auth/admin/login","/api/auth/logout","/api/ads/admin/ads"]) assert.equal(featureForPath(path),null);
 });
 test("settings reject unknown keys and nonboolean values before database access",async()=>{
   for(const req of [{params:{key:"adminLogin"},body:{enabled:false}},{params:{key:"ads"},body:{enabled:"false"}},{params:{key:"ads"},body:{enabled:true,role:"admin"}}]){

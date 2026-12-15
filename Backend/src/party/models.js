@@ -41,6 +41,7 @@ const eventSchema = new Schema({
   name: String,
   avatar: String,
   reply: String,
+  mentions: [{ _id: false, memberId: String, start: Number, end: Number }],
   recipients: [String],
   read: [String],
   publicChanged: Boolean,

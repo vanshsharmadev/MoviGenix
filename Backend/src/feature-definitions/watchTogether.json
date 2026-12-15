@@ -1,0 +1,7 @@
+{
+  "key": "watchTogether",
+  "name": "Watch Together",
+  "category": "Watching",
+  "description": "Create and join rooms, invite friends and watch together.",
+  "apiPrefix": "/api/watch-party"
+}
